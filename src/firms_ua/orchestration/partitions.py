@@ -8,7 +8,7 @@ from typing import Final
 
 import dagster as dg
 
-from firms_ua.common.sources import PIPELINE_START, default_catalog
+from firms_ua.common.sources import HISTORY_START, default_catalog
 from firms_ua.orchestration.planning import Partition
 
 DATE_DIM: Final = "date"
@@ -16,12 +16,12 @@ SATELLITE_DIM: Final = "satellite"
 
 ingest_partitions: Final = dg.MultiPartitionsDefinition(
     {
-        DATE_DIM: dg.DailyPartitionsDefinition(start_date=PIPELINE_START.isoformat(), timezone="UTC"),
+        DATE_DIM: dg.DailyPartitionsDefinition(start_date=HISTORY_START.isoformat(), timezone="UTC"),
         SATELLITE_DIM: dg.StaticPartitionsDefinition(sorted(default_catalog())),
     }
 )
 
-silver_partitions: Final = dg.DailyPartitionsDefinition(start_date=PIPELINE_START.isoformat(), timezone="UTC")
+silver_partitions: Final = dg.DailyPartitionsDefinition(start_date=HISTORY_START.isoformat(), timezone="UTC")
 
 
 def to_partition(key: str) -> Partition:

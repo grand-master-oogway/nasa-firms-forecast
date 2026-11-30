@@ -7,7 +7,7 @@ Dagster definitions: FIRMS API -> raw -> bronze -> silver. They are thin wrapper
 
 | File | Content |
 |---|---|
-| `partitions.py` | `ingest_partitions`: one UTC day (from 2022-02-24) x one satellite (`noaa20`, `noaa21`, `snpp`); `silver_partitions`: one UTC day |
+| `partitions.py` | `ingest_partitions`: one UTC day (from 2017-01-01) x one satellite (`noaa20`, `noaa21`, `snpp`); `silver_partitions`: one UTC day |
 | `planning.py` | partitions -> request windows; ranges of days the schedule still has to fetch |
 | `resources.py` | `FirmsPipeline`: settings, storages, throttled fetcher; MAP_KEY read at run time, never in run config |
 | `assets.py` | `firms_raw` (fetch), `firms_bronze` (build Parquet, automation-driven) and its blocking `days_complete` check |
@@ -27,7 +27,8 @@ Dagster definitions: FIRMS API -> raw -> bronze -> silver. They are thin wrapper
   `(source, day)` is logged `ok` for both raw and bronze (a logged zero-row day counts as done).
 - The ingestion log in the raw bucket is the record of what was fetched. Dagster's own metadata (SQLite in `DAGSTER_HOME`) only holds
   run history and partition status.
-- Partitions a satellite does not cover (NOAA-21 before 2023-03-01, S-NPP after its last day) still materialize, with zero windows.
+- Partitions a satellite does not cover (NOAA-20 before 2018-04-01, NOAA-21 before 2023-03-01, S-NPP after its last day) still
+  materialize, with zero windows.
 
 ## Run locally
 
@@ -49,8 +50,27 @@ builds bronze for each raw partition just materialized. A manual `firms_raw` mat
 - Automation (`silver_automation`, on by default): a day is rebuilt when anything it reads changes. Missing upstream
   partitions do not block, because (day, satellite) partitions a satellite does not cover are never materialized; a day
   built before all satellites arrived is rebuilt when they do.
-- History is not built automatically. Backfill once from the UI: `firms_silver_job`, all partitions from 2022-02-24
-  (single run; it processes 31 days at a time). Activity is built first in the same run, so hotspot flags are complete.
+- History is not built automatically. Backfill from the UI with `firms_silver_job`, **one year per run, in date order**,
+  starting at 2017-01-01 (each run processes 31 days at a time). Each run builds activity before silver, so day D's
+  hotspot flag sees D-365..D-1 as long as the earlier years were built first. 2017 is the first year of the series,
+  so its flags have a partial window.
 - A day that fails a blocking check is not written (its previous version stays) and the run fails, listing the days.
 - On the VM the assets act as the `silver` service account (bronze read, silver write/delete); Terraform lets the VM's
   ingestion account impersonate it (`roles/iam.serviceAccountTokenCreator`).
+
+## One-time pre-war backfill (2017-01-01 .. 2022-02-23)
+
+The series started on 2022-02-24 and was later extended back to 2017-01-01 (pre-war reference years and a full hotspot window
+for 2022). Window keys do not change (the grid stays anchored at 2022-02-24), so nothing already fetched is fetched again.
+
+1. Re-probe (`firms-ua probe`) and compare the SNPP_SP and NOAA20_SP first days with `common/sources.py`.
+2. Pilot locally (`FIRMS_STORAGE_ROOT=./data`): materialize `firms_raw` for 2021-07 (S-NPP, NOAA-20) and 2017-07 (S-NPP), run
+   `firms-ua profile-bronze --start 2017-07-01 --end 2021-07-31` (new `version` labels? value ranges?), then `firms_silver_job`
+   over the same days; every blocking check must pass.
+3. Before deploying, **stop `silver_automation`**; otherwise pre-war bronze starts many small silver runs in no useful order.
+4. Deploy. The next `ingest_schedule` tick (or a manual launch) requests S-NPP 2017-01-01..2022-02-23 and NOAA-20
+   2018-04-01..2022-02-23 (about 6,600 transactions, two budget periods); bronze follows and `days_complete` must pass.
+5. Run `profile-bronze` over 2017-01-01..2022-02-23 and compare it with the post-war profile.
+6. Backfill `firms_silver_job` one year per run, in date order: 2017, 2018, 2019, 2020, 2021, 2022-01-01..2022-02-23, then
+   2022-02-24..2023-02-23 (rebuilds the 2022 hotspot flags with a full year of history).
+7. Start `silver_automation` again and check that its first ticks do not request the backfilled days again.
