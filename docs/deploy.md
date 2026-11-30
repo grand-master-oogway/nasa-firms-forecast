@@ -76,7 +76,7 @@ gcloud compute ssh firms-ua-dev-dagster --zone europe-west1-b --project nasa-fir
 Ingestion runs by itself; nothing has to be launched by hand.
 
 - `ingest_schedule` (on by default, daily 06:00 UTC) requests every `firms_raw` partition that Dagster has not materialized yet,
-  as one run per satellite and range of consecutive days. Its first tick is the historical backfill from 2022-02-24 to yesterday.
+  as one run per satellite and range of consecutive days. Its first tick is the historical backfill from 2017-01-01 to yesterday.
   The `firms_api` pool and the client-side budget (4,500 of 5,000 transactions per 10 minutes) pace the requests, so the history
   takes 30 minutes or more. Later ticks fetch the new day and retry any day whose run failed.
 - The `ingestion_automation` sensor (on by default, checks every minute) builds `firms_bronze` for each raw partition just

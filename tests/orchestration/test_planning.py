@@ -56,11 +56,23 @@ def test_missing_ranges_first_run_is_the_whole_covered_history() -> None:
     """
     With nothing materialized, each satellite gets one range over the days it covers.
     """
-    ranges = missing_ranges(CATALOG, set(), date(2022, 2, 24), date(2026, 11, 10))
+    ranges = missing_ranges(CATALOG, set(), date(2017, 1, 1), date(2026, 11, 10))
     assert ranges == [
-        ("noaa20", date(2022, 2, 24), date(2026, 11, 10)),
+        ("noaa20", date(2018, 4, 1), date(2026, 11, 10)),
         ("noaa21", date(2023, 3, 1), date(2026, 11, 10)),
-        ("snpp", date(2022, 2, 24), date(2026, 11, 2)),
+        ("snpp", date(2017, 1, 1), date(2026, 11, 2)),
+    ]
+
+
+def test_missing_ranges_after_extending_history_request_only_the_pre_war_days() -> None:
+    """
+    With the post-war days already materialized, moving the start back requests one pre-war range per satellite.
+    """
+    last = date(2026, 11, 10)
+    done = {(name, date(2022, 2, 24) + timedelta(days=i)) for name in CATALOG for i in range((last - date(2022, 2, 24)).days + 1)}
+    assert missing_ranges(CATALOG, done, date(2017, 1, 1), last) == [
+        ("noaa20", date(2018, 4, 1), date(2022, 2, 23)),
+        ("snpp", date(2017, 1, 1), date(2022, 2, 23)),
     ]
 
 

@@ -2,8 +2,8 @@
 Jobs, schedules and sensors: the ingestion runs on its own, with no manual launch.
 
 - `ingest_schedule` (daily, on by default) requests every raw partition Dagster has not materialized yet. The first tick
-  is the historical backfill (one run per satellite over 2022-02-24 .. yesterday); later ticks fetch the new day and
-  retry any day whose run failed.
+  is the historical backfill (one run per satellite, from its first day, 2017-01-01 at the earliest, to yesterday);
+  later ticks fetch the new day and retry any day whose run failed.
 - Bronze follows raw through declarative automation: `ingestion_automation` builds bronze for every raw partition that
   was just materialized.
 - Silver follows bronze the same way (`silver_automation`). Its history is built once by a manual backfill of
@@ -16,7 +16,7 @@ from typing import Final
 import dagster as dg
 
 from firms_ua.common.settings import Settings
-from firms_ua.common.sources import PIPELINE_START, default_catalog
+from firms_ua.common.sources import HISTORY_START, default_catalog
 from firms_ua.orchestration.assets import firms_bronze, firms_raw
 from firms_ua.orchestration.partitions import to_key, to_partitions
 from firms_ua.orchestration.planning import missing_ranges
@@ -66,7 +66,7 @@ def ingest_schedule(context: dg.ScheduleEvaluationContext) -> list[dg.RunRequest
     today = context.scheduled_execution_time.date()
     materialized = set(to_partitions(context.instance.get_materialized_partitions(firms_raw.key)))
     catalog = default_catalog(Settings().snpp_last_day)
-    ranges = missing_ranges(catalog, materialized, PIPELINE_START, today - timedelta(days=1))
+    ranges = missing_ranges(catalog, materialized, HISTORY_START, today - timedelta(days=1))
     return [
         dg.RunRequest(
             run_key=f"ingest:{today.isoformat()}:{satellite}:{first.isoformat()}:{last.isoformat()}",
