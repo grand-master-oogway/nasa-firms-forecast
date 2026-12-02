@@ -1,15 +1,20 @@
 """
 Immutable panel snapshots: a stable id, the per-month build, quality checks and the manifest.
 
-The id is `<YYYYMMDD of the last complete day>-<hash8>`, where the hash covers the panel configuration, the gold input
-files it read (their names carry their build time) and the code version. The same configuration and inputs always give
-the same id, so a model result can name exactly the data it used; a different id never overwrites an existing one.
+The id is `<YYYYMMDD of the last complete day>-<hash8>`, where the hash covers the panel configuration, the content of the
+gold rows it reads and the code version. The same configuration, data and code always give the same id, so a model result
+can name exactly the data it used, and a rerun after a failure (or after a base partition was rebuilt with the same data)
+reuses the snapshot instead of starting a new one. A different id never overwrites an existing one.
+
+Input content, not input file names: file names carry their write time, and the grid and the base tables are rewritten
+whenever they are rebuilt, so names change while the data does not. The grid is not hashed at all: it is fully determined
+by the boundary version, buffer and margin (in the configuration) and the code.
 """
 
 import hashlib
 import json
 import os
-from collections.abc import Iterable, Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date, timedelta
 from importlib.metadata import PackageNotFoundError, version
 from typing import Any, Final
@@ -23,6 +28,7 @@ from firms_ua.gold.coverage import GAP_THRESHOLD
 from firms_ua.gold.grid import GRID_MARGIN_KM, RESOLUTION
 
 MANIFEST_NAME: Final = "manifest.json"
+_HASH_BATCH_ROWS: Final = 100_000
 
 
 def code_version() -> str:
@@ -60,14 +66,29 @@ def panel_config(satellites: Sequence[str], boundary_version: str, buffer_km: fl
     }
 
 
-def snapshot_id(config: dict[str, Any], input_keys: Iterable[str], code: str, last_complete_day: date) -> str:
+def content_hash(frame: pl.DataFrame, *, key: Sequence[str], exclude: Sequence[str] = ()) -> str:
     """
-    Return the snapshot id for this configuration, input file set and code version.
+    Return a sha256 of the rows, independent of row order, column order, file layout and the run that wrote them.
+
+    Rows are sorted by `key`, columns by name (without `exclude`, typically lineage columns such as `run_id`), and
+    serialized as CSV: a stable text form, unlike `hash_rows`, which Polars does not promise to keep across versions.
+    """
+    columns = sorted(c for c in frame.columns if c not in exclude)
+    digest = hashlib.sha256()
+    for batch in frame.select(columns).sort(key).iter_slices(_HASH_BATCH_ROWS):
+        digest.update(batch.write_csv(include_header=False).encode())
+    digest.update(",".join(columns).encode())
+    return digest.hexdigest()
+
+
+def snapshot_id(config: dict[str, Any], input_hashes: Mapping[str, str], code: str, last_complete_day: date) -> str:
+    """
+    Return the snapshot id for this configuration, input content (`{name: content_hash}`) and code version.
     """
     digest = hashlib.sha256()
     digest.update(json.dumps(config, sort_keys=True).encode())
-    for key in sorted(input_keys):
-        digest.update(key.encode() + b"\n")
+    for name in sorted(input_hashes):
+        digest.update(f"{name}={input_hashes[name]}\n".encode())
     digest.update(code.encode())
     return f"{last_complete_day:%Y%m%d}-{digest.hexdigest()[:8]}"
 
@@ -144,7 +165,7 @@ def manifest(
     rows: int,
     n_targets: int,
     missing_days: Sequence[date],
-    n_input_files: int,
+    input_hashes: Mapping[str, str],
 ) -> dict[str, Any]:
     """
     Return the manifest written next to a snapshot (written last: its presence means the snapshot is complete).
@@ -162,6 +183,6 @@ def manifest(
         "rows": rows,
         "target_cells": n_targets,
         "missing_days": [d.isoformat() for d in sorted(missing_days)],
-        "input_files": n_input_files,
+        "inputs_sha256": dict(sorted(input_hashes.items())),
         "products": f"sp up to {SP_LAST_DAY.isoformat()}, nrt after (silver is_preferred: sp when a satellite has it)",
     }

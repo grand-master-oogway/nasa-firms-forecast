@@ -157,3 +157,16 @@ def test_snapshot_is_built_checked_and_reused(tmp_path: Path) -> None:
     assert mat2.metadata["snapshot"].value == snap
     assert mat2.metadata["reused"].value is True
     assert Features.scan_dataset(gold).collect().height == rows.height
+
+    # Rebuilding the grid and a base partition with the same data (new files, new run) keeps the id.
+    version = boundary_version(default_border(), default_land(), 30.0)
+    later = LOGGED_AT + timedelta(days=1)
+    grid = GridCells.scan_dataset(gold).collect()
+    GridCells.replace_partition(grid, gold, later, {"boundary_version": version})
+    day = CellDay.scan_dataset(gold).filter(pl.col("acq_date_kyiv") == date(2024, 6, 30)).collect()
+    assert day.height == 1
+    CellDay.replace_partition(day.with_columns(pl.lit("rebuild").alias("run_id")), gold, later, {"acq_date_kyiv": date(2024, 6, 30)})
+    rebuilt = dg.materialize([gold_features], resources=resources, run_config=config, raise_on_error=False)
+    [mat3] = rebuilt.asset_materializations_for_node("gold_features")
+    assert mat3.metadata["snapshot"].value == snap
+    assert mat3.metadata["reused"].value is True
