@@ -70,6 +70,7 @@ not have to hold all cells at once:
 - Any deploy restarts `dagster-daemon`, and runs live inside that service: a deploy during a snapshot build kills it
   (this happened once while the fix was rolled out, see `deploy.md`). Start long runs after the deploy of a merge has
   finished.
-- Open follow-up: the snapshot id is computed from the input *file names*, which change when a base partition or the grid
-  is rebuilt. A rerun after a failure can therefore get a new id and rewrite every month, leaving the partial snapshot
-  (no `manifest.json`) behind. Filter by `snapshot` when reading `features`.
+- The snapshot id used to be computed from the input *file names*, which change when a base partition or the grid is
+  rebuilt, so the rerun after the deploy got a new id and rewrote every month, leaving the partial snapshot
+  `20261201-873c4ead` (no `manifest.json`) behind. The id now hashes the input *content* (`snapshot.content_hash`), so a
+  rerun reuses the snapshot and skips the months already written. Still filter by `snapshot` when reading `features`.

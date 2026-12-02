@@ -140,16 +140,29 @@ def test_require_contiguous() -> None:
 
 def test_snapshot_id_is_stable_and_sensitive() -> None:
     """
-    Same inputs give the same id; a config, input or code change gives another.
+    Same inputs give the same id; a config, input content or code change gives another.
     """
     cfg = snapshot.panel_config(["noaa20", "snpp"], "v1", 30.0)
-    keys = ["a/part-1.parquet", "b/part-2.parquet"]
-    first = snapshot.snapshot_id(cfg, keys, "0.1.0+abc", D)
-    assert first == snapshot.snapshot_id(cfg, list(reversed(keys)), "0.1.0+abc", D)
+    hashes = {"cell_day": "aa", "satellite_day_coverage": "bb"}
+    first = snapshot.snapshot_id(cfg, hashes, "0.1.0+abc", D)
+    assert first == snapshot.snapshot_id(cfg, dict(reversed(hashes.items())), "0.1.0+abc", D)
     assert first.startswith("20240710-")
-    assert first != snapshot.snapshot_id({**cfg, "gap_threshold": 40}, keys, "0.1.0+abc", D)
-    assert first != snapshot.snapshot_id(cfg, [*keys, "c/part-3.parquet"], "0.1.0+abc", D)
-    assert first != snapshot.snapshot_id(cfg, keys, "0.1.0+def", D)
+    assert first != snapshot.snapshot_id({**cfg, "gap_threshold": 40}, hashes, "0.1.0+abc", D)
+    assert first != snapshot.snapshot_id(cfg, {**hashes, "cell_day": "ab"}, "0.1.0+abc", D)
+    assert first != snapshot.snapshot_id(cfg, hashes, "0.1.0+def", D)
+
+
+def test_content_hash_ignores_layout_and_lineage() -> None:
+    """
+    Row order, column order and the run that wrote the rows do not change the hash; a changed count does.
+    """
+    rows = cell_days({(CENTER, D): 3, (NEIGHBOUR, D): 1, (CENTER, D + timedelta(days=1)): 2})
+    key = ["acq_date_kyiv", "h3_r6"]
+    base = snapshot.content_hash(rows, key=key, exclude=["run_id"])
+    shuffled = rows.reverse().select(reversed(rows.columns)).with_columns(pl.lit("another run").alias("run_id"))
+    assert snapshot.content_hash(shuffled, key=key, exclude=["run_id"]) == base
+    changed = rows.with_columns(pl.when(pl.col("h3_r6") == NEIGHBOUR).then(2).otherwise(pl.col("n_other")).alias("n_other"))
+    assert snapshot.content_hash(changed, key=key, exclude=["run_id"]) != base
 
 
 def test_months_split() -> None:

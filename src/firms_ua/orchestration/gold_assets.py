@@ -287,15 +287,6 @@ class SnapshotConfig(dg.Config):
     first_forecast_date: str | None = None
 
 
-def _keys_in_range(table: type[ParquetTable], store: Storage, first: date, last: date) -> list[str]:
-    marker = "acq_date_kyiv="
-    keys = []
-    for key in store.list_keys(f"{table.dataset_prefix()}/"):
-        if key.endswith(".parquet") and first <= date.fromisoformat(key.split(marker, 1)[1][:10]) <= last:
-            keys.append(key)
-    return keys
-
-
 @dg.asset(
     deps=[gold_grid_cells, gold_cell_day, gold_satellite_day_coverage],
     group_name=_GROUP,
@@ -319,7 +310,8 @@ def gold_features(context: dg.AssetExecutionContext, pipeline: FirmsPipeline, co
         msg = f"no gold grid for boundary version {version}: materialize gold_grid_cells first"
         raise dg.Failure(msg)
     grid = GridCells.scan_dataset(stores.gold).filter(pl.col("boundary_version") == version).collect()
-    availability = coverage.daily_availability(SatelliteDayCoverage.scan_dataset(stores.gold).collect())
+    coverage_all = SatelliteDayCoverage.scan_dataset(stores.gold).collect()
+    availability = coverage.daily_availability(coverage_all)
 
     first = date.fromisoformat(config.first_forecast_date) if config.first_forecast_date else panel.FIRST_FORECAST_DATE
     last_complete = date.fromisoformat(config.last_complete_day) if config.last_complete_day else availability["acq_date_kyiv"].max()
@@ -328,14 +320,19 @@ def gold_features(context: dg.AssetExecutionContext, pipeline: FirmsPipeline, co
     availability = availability.filter(pl.col("acq_date_kyiv") <= last_complete)
     last_forecast = last_complete + timedelta(days=1)
 
-    inputs_keys = (
-        GridCells.part_files(stores.gold, {"boundary_version": version})
-        + _keys_in_range(CellDay, stores.gold, history_start, last_complete)
-        + _keys_in_range(SatelliteDayCoverage, stores.gold, history_start, last_complete)
-    )
+    cell_day = CellDay.scan_dataset(stores.gold).filter(pl.col("acq_date_kyiv").is_between(history_start, last_complete)).collect()
+    coverage_rows = coverage_all.filter(pl.col("acq_date_kyiv").is_between(history_start, last_complete))
+    input_hashes = {
+        CellDay.table_name(): snapshot.content_hash(
+            cell_day, key=["acq_date_kyiv", "h3_r6"], exclude=CellDay.columns_with_metadata("lineage")
+        ),
+        SatelliteDayCoverage.table_name(): snapshot.content_hash(
+            coverage_rows, key=["acq_date_kyiv", "satellite"], exclude=SatelliteDayCoverage.columns_with_metadata("lineage")
+        ),
+    }
     cfg = snapshot.panel_config(sorted(catalog), version, settings.border_buffer_km)
     code = snapshot.code_version()
-    snap = snapshot.snapshot_id(cfg, inputs_keys, code, last_complete)
+    snap = snapshot.snapshot_id(cfg, input_hashes, code, last_complete)
     manifest_key = f"{Features.dataset_prefix()}/snapshot={snap}/{snapshot.MANIFEST_NAME}"
     if stores.gold.exists(manifest_key):
         context.log.info(f"snapshot {snap} already exists")
@@ -344,12 +341,7 @@ def gold_features(context: dg.AssetExecutionContext, pipeline: FirmsPipeline, co
             check_results=[dg.AssetCheckResult(check_name=n, passed=True) for n in SNAPSHOT_CHECKS],
         )
 
-    inputs = panel.PanelInputs(
-        grid=grid,
-        cell_day=CellDay.scan_dataset(stores.gold).filter(pl.col("acq_date_kyiv").is_between(history_start, last_complete)).collect(),
-        availability=availability,
-        catalog=catalog,
-    )
+    inputs = panel.PanelInputs(grid=grid, cell_day=cell_day, availability=availability, catalog=catalog)
     missing = set(availability.filter(pl.col("is_missing"))["acq_date_kyiv"].to_list())
     n_targets = int(grid["is_target"].sum())
     requested_at = datetime.combine(last_complete, time(), UTC)
@@ -374,7 +366,7 @@ def gold_features(context: dg.AssetExecutionContext, pipeline: FirmsPipeline, co
         failed = sorted({m for found in problems.values() for m in found})
         msg = f"snapshot {snap}: {len(failed)} months failed checks, manifest not written: {failed[:_MAX_LISTED]}"
         raise dg.Failure(msg, metadata={name: _describe(found) for name, found in problems.items() if found})
-    document = snapshot.manifest(snap, cfg, code, last_complete, first, last_forecast, total, n_targets, sorted(missing), len(inputs_keys))
+    document = snapshot.manifest(snap, cfg, code, last_complete, first, last_forecast, total, n_targets, sorted(missing), input_hashes)
     stores.gold.put_new(manifest_key, (json.dumps(document, indent=2) + "\n").encode())
     return dg.MaterializeResult(
         metadata={"snapshot": snap, "rows": total, "last_complete_day": last_complete.isoformat(), "missing_days": len(missing)},

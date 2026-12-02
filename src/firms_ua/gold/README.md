@@ -21,5 +21,7 @@ Dagster assets in `orchestration/gold_assets.py` read and write the tables defin
   one of the two UTC days, or no rows while another satellite has 50 or more (`GAP_THRESHOLD`).
 - Features of forecast date D read days <= D-1 only; the satellite schedule of target days is the one input known in
   advance. `snapshot.leakage_probe` rebuilds a date from inputs cut at D-1 and must give the same features.
-- A snapshot is never overwritten: same configuration and inputs give the same id, anything else a new one.
+- A snapshot is never overwritten: same configuration, input content and code give the same id, anything else a new one.
+  The id hashes the rows read (`content_hash`: sorted, lineage columns dropped), not file names, so rebuilding the grid
+  or a base partition with the same data keeps it, and a rerun after a failure resumes the same snapshot.
 - Detections are thermal anomalies at pixel centers, not fires located exactly and not strikes.
