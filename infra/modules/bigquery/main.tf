@@ -10,7 +10,7 @@ resource "google_bigquery_connection" "lake" {
   connection_id = "${var.project_name}-${var.env}-lake"
   location      = var.region
   friendly_name = "FIRMS lake (${var.env})"
-  description   = "Read-only access from BigQuery to the bronze and silver Parquet files."
+  description   = "Read-only access from BigQuery to the lake Parquet files."
 
   cloud_resource {}
 }
@@ -53,7 +53,13 @@ resource "google_bigquery_table" "external" {
     source_format = "PARQUET"
     autodetect    = false
     connection_id = google_bigquery_connection.lake.name
-    source_uris   = ["gs://${var.buckets[each.value.layer]}/${each.value.path}/*"]
+    # Data files only: gold snapshots keep a manifest.json next to their Parquet files.
+    source_uris = ["gs://${var.buckets[each.value.layer]}/${each.value.path}/*.parquet"]
+
+    # Read Parquet LIST columns (gold neighbour lists) as ARRAY instead of a nested `list.element` record.
+    parquet_options {
+      enable_list_inference = true
+    }
 
     hive_partitioning_options {
       mode                     = "CUSTOM"

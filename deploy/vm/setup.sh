@@ -1,9 +1,10 @@
 #!/bin/bash
 # Install a built wheel on the Dagster VM and (re)configure Dagster. Run by the deploy workflow as root; safe to repeat.
 #
-#   sudo bash setup.sh <wheel> <storage_root> <gcp_project> <map_key_secret> <silver_service_account>
+#   sudo bash setup.sh <wheel> <storage_root> <gcp_project> <map_key_secret> <silver_service_account> <gold_service_account> <git_sha>
 #
-# The silver assets impersonate <silver_service_account> (the VM's own account cannot read bronze or delete in silver).
+# The silver and gold assets impersonate their service accounts (the VM's own account cannot read bronze or write the
+# later layers). <git_sha> is recorded in gold snapshot ids (GIT_SHA).
 #
 # Needs the base set up by the VM startup script (uv, /opt/firms-ua/venv, /usr/local/sbin/firms-ua-install).
 # Writes:
@@ -12,11 +13,11 @@
 #   dagster-webserver / dagster-daemon   systemd services; the UI listens on 127.0.0.1:3000 only (reach it through an IAP tunnel)
 set -euo pipefail
 
-if [ "$#" -ne 5 ]; then
-  echo "usage: setup.sh <wheel> <storage_root> <gcp_project> <map_key_secret> <silver_service_account>" >&2
+if [ "$#" -ne 7 ]; then
+  echo "usage: setup.sh <wheel> <storage_root> <gcp_project> <map_key_secret> <silver_service_account> <gold_service_account> <git_sha>" >&2
   exit 2
 fi
-wheel=$1 storage_root=$2 gcp_project=$3 map_key_secret=$4 silver_service_account=$5
+wheel=$1 storage_root=$2 gcp_project=$3 map_key_secret=$4 silver_service_account=$5 gold_service_account=$6 git_sha=$7
 venv=/opt/firms-ua/venv
 dagster_home=/var/lib/firms-ua/dagster
 module=firms_ua.orchestration.definitions
@@ -33,6 +34,8 @@ FIRMS_STORAGE_ROOT=$storage_root
 FIRMS_GCP_PROJECT=$gcp_project
 FIRMS_MAP_KEY_SECRET=$map_key_secret
 FIRMS_SILVER_SERVICE_ACCOUNT=$silver_service_account
+FIRMS_GOLD_SERVICE_ACCOUNT=$gold_service_account
+GIT_SHA=$git_sha
 ENV
 chmod 644 /etc/firms-ua/env
 

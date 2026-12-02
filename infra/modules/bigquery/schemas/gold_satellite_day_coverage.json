@@ -1,0 +1,46 @@
+{
+  "layer": "gold",
+  "table": "satellite_day_coverage",
+  "version": 1,
+  "path": "satellite_day_coverage/v1",
+  "hive_keys": "{acq_date_kyiv:DATE}",
+  "description": "Per satellite and Kyiv day: was it scheduled, and did it deliver (ok), see nothing (quiet) or miss the day (gap).",
+  "schema": [
+    {
+      "name": "satellite",
+      "type": "STRING",
+      "mode": "NULLABLE",
+      "description": "Satellite"
+    },
+    {
+      "name": "scheduled",
+      "type": "BOOL",
+      "mode": "NULLABLE",
+      "description": "The satellite was in operation that day (from the source catalog)"
+    },
+    {
+      "name": "status",
+      "type": "STRING",
+      "mode": "NULLABLE",
+      "description": "ok: rows present; quiet: none, with no other satellite >= threshold; gap: missing data; null if not scheduled"
+    },
+    {
+      "name": "gap_reason",
+      "type": "STRING",
+      "mode": "NULLABLE",
+      "description": "log: a UTC day of the Kyiv day is not logged ok in bronze; threshold: no rows while another satellite has many"
+    },
+    {
+      "name": "n_detections",
+      "type": "INT64",
+      "mode": "NULLABLE",
+      "description": "Preferred detections of the satellite that Kyiv day (border buffer included)"
+    },
+    {
+      "name": "run_id",
+      "type": "STRING",
+      "mode": "NULLABLE",
+      "description": "Dagster run that built the partition"
+    }
+  ]
+}

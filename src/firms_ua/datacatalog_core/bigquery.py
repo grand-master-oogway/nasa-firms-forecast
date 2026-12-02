@@ -15,6 +15,15 @@ from firms_ua.datacatalog_core.parquet_table import ParquetTable
 _PARTITION_KEY_TYPES: Final = {pl.String: "STRING", pl.Date: "DATE"}
 
 
+def _column(name: str, dtype: pl.DataType, description: str) -> dict[str, str]:
+    """
+    One BigQuery field; a Polars List becomes a REPEATED field of its element type (Terraform enables list inference).
+    """
+    if dtype.base_type() == pl.List:
+        return {"name": name, "type": bigquery_type(dtype.inner), "mode": "REPEATED", "description": description}  # type: ignore[attr-defined]
+    return {"name": name, "type": bigquery_type(dtype), "mode": "NULLABLE", "description": description}
+
+
 def bigquery_type(dtype: pl.DataType | type[pl.DataType]) -> str:
     """
     Map a Polars dtype to the BigQuery type BigQuery reads from our Parquet files.
@@ -45,20 +54,12 @@ def bigquery_schema(table: type[ParquetTable]) -> list[dict[str, str]]:
     """
     Return the BigQuery schema of the table's file columns (partition columns excluded), in declared order.
 
-    Every column is NULLABLE: Polars writes optional Parquet columns, and a REQUIRED field would not match them. The
-    real nullability is enforced by the table's own validation when it is written.
+    Every scalar column is NULLABLE: Polars writes optional Parquet columns, and a REQUIRED field would not match them.
+    The real nullability is enforced by the table's own validation when it is written. List columns are REPEATED.
     """
     schema = table.polars_schema()
     columns = table.to_schema().columns
-    return [
-        {
-            "name": name,
-            "type": bigquery_type(schema[name]),
-            "mode": "NULLABLE",
-            "description": columns[name].description or "",
-        }
-        for name in table.file_columns()
-    ]
+    return [_column(name, schema[name], columns[name].description or "") for name in table.file_columns()]
 
 
 def hive_keys(table: type[ParquetTable]) -> str:

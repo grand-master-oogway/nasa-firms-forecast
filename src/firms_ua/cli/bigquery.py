@@ -8,12 +8,21 @@ from typing import Final
 
 from firms_ua.common.settings import Settings
 from firms_ua.datacatalog.bronze import FirmsBronze
+from firms_ua.datacatalog.gold import CellDay, Features, GridCells, SatelliteDayCoverage
 from firms_ua.datacatalog.silver import FirmsSilver, H3DailyActivity
 from firms_ua.datacatalog_core.bigquery import spec_json
 from firms_ua.datacatalog_core.parquet_table import ParquetTable
 
-# Tables exposed in BigQuery (raw is CSV and stays out; gold is added when it exists).
-BIGQUERY_TABLES: Final[tuple[type[ParquetTable], ...]] = (FirmsBronze, FirmsSilver, H3DailyActivity)
+# Tables exposed in BigQuery (raw is CSV and stays out).
+BIGQUERY_TABLES: Final[tuple[type[ParquetTable], ...]] = (
+    FirmsBronze,
+    FirmsSilver,
+    H3DailyActivity,
+    GridCells,
+    SatelliteDayCoverage,
+    CellDay,
+    Features,
+)
 SPEC_DIR: Final = Path("infra/modules/bigquery/schemas")
 
 

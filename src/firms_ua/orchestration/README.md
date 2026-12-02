@@ -12,6 +12,7 @@ Dagster definitions: FIRMS API -> raw -> bronze -> silver. They are thin wrapper
 | `resources.py` | `FirmsPipeline`: settings, storages, throttled fetcher; MAP_KEY read at run time, never in run config |
 | `assets.py` | `firms_raw` (fetch), `firms_bronze` (build Parquet, automation-driven) and its blocking `days_complete` check |
 | `silver_assets.py` | `firms_h3_activity` and `firms_silver` (blocking and warning asset checks); they impersonate `FIRMS_SILVER_SERVICE_ACCOUNT` when set |
+| `gold_assets.py` | `gold_grid_cells`, `gold_satellite_day_coverage`, `gold_cell_day` (Kyiv-day partitions) and `gold_features` (snapshots); they impersonate `FIRMS_GOLD_SERVICE_ACCOUNT` when set |
 | `schedules.py` | `firms_ingest_job` (raw only), `ingest_schedule` (daily 06:00 UTC, every unmaterialized raw partition) the `ingestion_automation` sensor (builds bronze after raw), `firms_silver_job` and the `silver_automation` sensor |
 | `definitions.py` | the code location |
 
@@ -74,3 +75,28 @@ for 2022). Window keys do not change (the grid stays anchored at 2022-02-24), so
 6. Backfill `firms_silver_job` one year per run, in date order: 2017, 2018, 2019, 2020, 2021, 2022-01-01..2022-02-23, then
    2022-02-24..2023-02-23 (rebuilds the 2022 hotspot flags with a full year of history).
 7. Start `silver_automation` again and check that its first ticks do not request the backfilled days again.
+
+## Gold
+
+- Partition key = a **Kyiv** calendar day, on a UTC calendar (Dagster cannot map partitions across time zones). Kyiv
+  day D reads silver UTC days D-1 and D (`TimeWindowPartitionMapping(start_offset=-1)`); the partition appears when
+  UTC day D ends, so an incomplete day is never built. Both silver days must exist (`silver_complete`), or the day is
+  not written and the run fails.
+- `gold_satellite_day_coverage` also reads the bronze entries of the ingestion log (raw bucket): a satellite whose UTC
+  day is not logged ok is a `gap`; a day with every scheduled satellite in gap is missing (null in the panel).
+- `gold_cell_day` blocking checks: `silver_complete`, `unique_keys`, `reconciliation` (counts add up to the preferred
+  silver rows of the Kyiv day), `cells_in_grid`.
+- `gold_features` is built by hand (`firms_gold_snapshot_job`, run config `first_forecast_date`, `last_complete_day`,
+  both optional). It writes `features/v1/snapshot=<id>/forecast_month=<YYYY-MM>/` and `manifest.json` last; the same
+  inputs give the same id and an existing snapshot is reused, never rewritten. Each month is checked (complete grid,
+  null targets only on missing or incomplete days) and probed for leakage before it is written.
+- On the VM the assets act as the `gold` service account: silver and raw read, gold create, delete only in the base
+  tables' folders (`features/` stays create-only).
+
+### One-time gold build (after the silver history is complete and `silver_automation` is on)
+
+1. Materialize `gold_grid_cells` (once; again only when the border, land file or buffer changes).
+2. Backfill `firms_gold_job` over 2017-01-02 .. yesterday (one run per year is fine; days are independent).
+   2017-01-01 has no UTC day before it and is left out.
+3. Start `gold_automation` (stopped by default); from then on a Kyiv day is rebuilt whenever its silver days change.
+4. Launch `firms_gold_snapshot_job` and note the snapshot id from the run metadata.

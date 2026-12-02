@@ -1,6 +1,6 @@
 # Querying the lake in BigQuery
 
-Bronze and silver are BigLake external tables: BigQuery reads the Parquet files in the buckets at query time, nothing
+Bronze, silver and gold are BigLake external tables: BigQuery reads the Parquet files in the buckets at query time, nothing
 is copied or stored in BigQuery. Defined in `infra/modules/bigquery` (applied by CI after merge).
 
 | BigQuery table | Files | Partition column |
@@ -8,6 +8,13 @@ is copied or stored in BigQuery. Defined in `infra/modules/bigquery` (applied by
 | `nasa-firms.dev_bronze.firms_viirs` | `gs://firms-ua-dev-bronze/firms_viirs/v1/` | `source` (STRING), `acq_date` (STRING) |
 | `nasa-firms.dev_silver.firms_detections` | `gs://firms-ua-dev-silver/firms_detections/v1/` | `acq_date` (DATE) |
 | `nasa-firms.dev_silver.h3_r9_daily_activity` | `gs://firms-ua-dev-silver/h3_r9_daily_activity/v1/` | `acq_date` (DATE) |
+| `nasa-firms.dev_gold.grid_cells` | `gs://firms-ua-dev-gold/grid_cells/v1/` | `boundary_version` (STRING) |
+| `nasa-firms.dev_gold.satellite_day_coverage` | `gs://firms-ua-dev-gold/satellite_day_coverage/v1/` | `acq_date_kyiv` (DATE) |
+| `nasa-firms.dev_gold.cell_day` | `gs://firms-ua-dev-gold/cell_day/v1/` | `acq_date_kyiv` (DATE) |
+| `nasa-firms.dev_gold.features` | `gs://firms-ua-dev-gold/features/v1/` | `snapshot` (STRING), `forecast_month` (STRING) |
+
+Tables read only `*.parquet` files (a gold snapshot's `manifest.json` sits next to them). Neighbour lists in
+`grid_cells` are ARRAY<INT64> (Parquet list inference). Always filter `features` on one `snapshot`.
 
 Access: add your account to `analyst_members` (Terraform variable), then use the BigQuery console. Filtering on the
 partition column reads only those days' files.

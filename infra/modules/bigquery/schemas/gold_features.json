@@ -1,0 +1,322 @@
+{
+  "layer": "gold",
+  "table": "features",
+  "version": 1,
+  "path": "features/v1",
+  "hive_keys": "{snapshot:STRING}/{forecast_month:STRING}",
+  "description": "One row per target cell and forecast date D: features from data up to the end of D-1, targets for days D-1+h. Null features mean the day(s) they read had no data; null targets mean the target day is missing or not yet complete.",
+  "schema": [
+    {
+      "name": "h3_r6",
+      "type": "INT64",
+      "mode": "NULLABLE",
+      "description": "H3 cell, resolution 6 (target cells only)"
+    },
+    {
+      "name": "forecast_date",
+      "type": "DATE",
+      "mode": "NULLABLE",
+      "description": "Forecast date D (Kyiv): features use days up to D-1"
+    },
+    {
+      "name": "y_bin_lag1",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Any detection on D-1"
+    },
+    {
+      "name": "y_bin_lag2",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Any detection on D-2"
+    },
+    {
+      "name": "y_bin_lag3",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Any detection on D-3"
+    },
+    {
+      "name": "y_bin_lag7",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Any detection on D-7"
+    },
+    {
+      "name": "y_bin_lag14",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Any detection on D-14"
+    },
+    {
+      "name": "n_other_lag1",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Non-static detections on D-1"
+    },
+    {
+      "name": "n_other_lag2",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Non-static detections on D-2"
+    },
+    {
+      "name": "n_other_lag3",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Non-static detections on D-3"
+    },
+    {
+      "name": "n_other_lag7",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Non-static detections on D-7"
+    },
+    {
+      "name": "n_other_lag14",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Non-static detections on D-14"
+    },
+    {
+      "name": "n_other_sum7",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Non-static detections over D-7..D-1 (days with data)"
+    },
+    {
+      "name": "n_other_sum28",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Non-static detections over D-28..D-1 (days with data)"
+    },
+    {
+      "name": "active_days7",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Days with any detection over D-7..D-1"
+    },
+    {
+      "name": "active_days28",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Days with any detection over D-28..D-1"
+    },
+    {
+      "name": "days_since_active",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Days from the last day with any detection to D-1 (0: active on D-1); 365 when none in D-365..D-1"
+    },
+    {
+      "name": "ring1_active_lag1",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Active ring_1 cells on D-1"
+    },
+    {
+      "name": "ring1_n_other_lag1",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Non-static detections in ring_1 on D-1"
+    },
+    {
+      "name": "ring1_active_sum7",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Active ring_1 cell-days over D-7..D-1"
+    },
+    {
+      "name": "ring1_n_other_sum7",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Non-static detections in ring_1 over D-7..D-1"
+    },
+    {
+      "name": "ring2_active_lag1",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Active ring_2 cells on D-1"
+    },
+    {
+      "name": "ring2_n_other_lag1",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Non-static detections in ring_2 on D-1"
+    },
+    {
+      "name": "ring2_active_sum7",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Active ring_2 cell-days over D-7..D-1"
+    },
+    {
+      "name": "ring2_n_other_sum7",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Non-static detections in ring_2 over D-7..D-1"
+    },
+    {
+      "name": "disk4_active_lag1",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Active disk_4 cells (self excluded) on D-1"
+    },
+    {
+      "name": "disk4_n_other_lag1",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Non-static detections in disk_4 (self excluded) on D-1"
+    },
+    {
+      "name": "disk4_active_sum7",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Active disk_4 cell-days (self excluded) over D-7..D-1"
+    },
+    {
+      "name": "disk4_n_other_sum7",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Non-static detections in disk_4 (self excluded) over D-7..D-1"
+    },
+    {
+      "name": "n_static_lag1",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Static-source detections on D-1"
+    },
+    {
+      "name": "n_static_mean90",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Mean static-source detections per day over D-90..D-1"
+    },
+    {
+      "name": "n_static_mean365",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Mean static-source detections per day over D-365..D-1"
+    },
+    {
+      "name": "n_sat_available_lag1",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Satellites that delivered data on D-1"
+    },
+    {
+      "name": "n_sat_available_mean7",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Mean satellites that delivered data over D-7..D-1"
+    },
+    {
+      "name": "n_sat_scheduled_h1",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Satellites scheduled on target day D (known in advance)"
+    },
+    {
+      "name": "n_sat_scheduled_h2",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Satellites scheduled on D+1"
+    },
+    {
+      "name": "n_sat_scheduled_h3",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Satellites scheduled on D+2"
+    },
+    {
+      "name": "n_sat_scheduled_h4",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Satellites scheduled on D+3"
+    },
+    {
+      "name": "n_sat_scheduled_h5",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Satellites scheduled on D+4"
+    },
+    {
+      "name": "day_of_week",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "ISO day of week of D, 1 = Monday"
+    },
+    {
+      "name": "doy_sin",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "sin(2 pi day-of-year / 365.25) of D"
+    },
+    {
+      "name": "doy_cos",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "cos(2 pi day-of-year / 365.25) of D"
+    },
+    {
+      "name": "y_bin_h1",
+      "type": "BOOL",
+      "mode": "NULLABLE",
+      "description": "Any detection on D (null: missing or incomplete day)"
+    },
+    {
+      "name": "y_bin_h2",
+      "type": "BOOL",
+      "mode": "NULLABLE",
+      "description": "Any detection on D+1"
+    },
+    {
+      "name": "y_bin_h3",
+      "type": "BOOL",
+      "mode": "NULLABLE",
+      "description": "Any detection on D+2"
+    },
+    {
+      "name": "y_bin_h4",
+      "type": "BOOL",
+      "mode": "NULLABLE",
+      "description": "Any detection on D+3"
+    },
+    {
+      "name": "y_bin_h5",
+      "type": "BOOL",
+      "mode": "NULLABLE",
+      "description": "Any detection on D+4"
+    },
+    {
+      "name": "y_count_h1",
+      "type": "INT64",
+      "mode": "NULLABLE",
+      "description": "Detections on D (exposure: n_sat_scheduled_h1)"
+    },
+    {
+      "name": "y_count_h2",
+      "type": "INT64",
+      "mode": "NULLABLE",
+      "description": "Detections on D+1"
+    },
+    {
+      "name": "y_count_h3",
+      "type": "INT64",
+      "mode": "NULLABLE",
+      "description": "Detections on D+2"
+    },
+    {
+      "name": "y_count_h4",
+      "type": "INT64",
+      "mode": "NULLABLE",
+      "description": "Detections on D+3"
+    },
+    {
+      "name": "y_count_h5",
+      "type": "INT64",
+      "mode": "NULLABLE",
+      "description": "Detections on D+4"
+    }
+  ]
+}
