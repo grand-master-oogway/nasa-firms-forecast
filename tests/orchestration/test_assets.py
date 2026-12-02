@@ -67,7 +67,7 @@ def _run(tmp_path: Path, *, fail: bool = False) -> dg.ExecuteInProcessResult:
 
 def test_definitions_load() -> None:
     """
-    The code location loads with the ingestion and silver assets, the forward-fill schedule and both sensors.
+    The code location loads with the ingestion, silver and gold assets, the forward-fill schedule and the sensors.
     """
     repo = defs.get_repository_def()
     assert {k.to_user_string() for k in repo.asset_graph.get_all_asset_keys()} == {
@@ -75,9 +75,16 @@ def test_definitions_load() -> None:
         "firms_bronze",
         "firms_h3_activity",
         "firms_silver",
+        "gold_grid_cells",
+        "gold_satellite_day_coverage",
+        "gold_cell_day",
+        "gold_features",
     }
     assert [s.name for s in repo.schedule_defs] == ["ingest_schedule"]
-    assert sorted(s.name for s in repo.sensor_defs) == ["ingestion_automation", "silver_automation"]
+    assert sorted(s.name for s in repo.sensor_defs) == ["gold_automation", "ingestion_automation", "silver_automation"]
+    # Gold follows silver only once someone starts it (after the gold history backfill).
+    gold = next(s for s in repo.sensor_defs if s.name == "gold_automation")
+    assert gold.default_status == dg.DefaultSensorStatus.STOPPED
 
 
 def test_raw_then_bronze_passes_the_check_and_rerun_skips(tmp_path: Path) -> None:

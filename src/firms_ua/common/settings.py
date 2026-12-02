@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     snpp_last_day: date = SNPP_DEFAULT_LAST_DAY
     # Service account the silver assets act as (impersonation; gs:// roots only). Unset: the process's own credentials.
     silver_service_account: str | None = None
+    # Service account the gold assets act as (reads silver and the raw ingestion log, writes gold).
+    gold_service_account: str | None = None
     # Silver keeps detections inside Ukraine plus this strip outside the border (flagged by `in_ukraine`).
     border_buffer_km: float = 30.0
 

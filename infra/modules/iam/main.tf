@@ -61,9 +61,17 @@ resource "google_service_account_iam_member" "ingestion_impersonates_silver" {
   member             = google_service_account.component["ingestion"].member
 }
 
-# Gold build: read silver, create-only in gold (snapshots are immutable).
+# Gold build: read silver and the raw ingestion log (satellite coverage), read and create in gold. Base tables
+# (grid, coverage, cell-day) replace whole partitions, so delete is granted on their folders only; panel snapshots
+# (`features/`) stay create-only (immutable).
 resource "google_storage_bucket_iam_member" "gold_read_silver" {
   bucket = var.buckets["silver"]
+  role   = "roles/storage.objectViewer"
+  member = google_service_account.component["gold"].member
+}
+
+resource "google_storage_bucket_iam_member" "gold_read_raw" {
+  bucket = var.buckets["raw"]
   role   = "roles/storage.objectViewer"
   member = google_service_account.component["gold"].member
 }
@@ -72,6 +80,33 @@ resource "google_storage_bucket_iam_member" "gold_write_gold" {
   bucket = var.buckets["gold"]
   role   = "roles/storage.objectCreator"
   member = google_service_account.component["gold"].member
+}
+
+resource "google_storage_bucket_iam_member" "gold_read_gold" {
+  bucket = var.buckets["gold"]
+  role   = "roles/storage.objectViewer"
+  member = google_service_account.component["gold"].member
+}
+
+resource "google_storage_bucket_iam_member" "gold_replace_base_tables" {
+  bucket = var.buckets["gold"]
+  role   = "roles/storage.objectAdmin"
+  member = google_service_account.component["gold"].member
+
+  condition {
+    title       = "gold-base-tables"
+    description = "Delete only in the base tables that replace partitions; snapshots stay immutable."
+    expression = join(" || ", [
+      for folder in ["grid_cells/", "satellite_day_coverage/", "cell_day/", "norm/"] :
+      "resource.name.startsWith(\"projects/_/buckets/${var.buckets["gold"]}/objects/${folder}\")"
+    ])
+  }
+}
+
+resource "google_service_account_iam_member" "ingestion_impersonates_gold" {
+  service_account_id = google_service_account.component["gold"].name
+  role               = "roles/iam.serviceAccountTokenCreator"
+  member             = google_service_account.component["ingestion"].member
 }
 
 # Training: read gold, write MLflow artifacts.

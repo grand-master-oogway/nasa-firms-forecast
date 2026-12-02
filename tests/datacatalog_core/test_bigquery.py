@@ -9,6 +9,7 @@ import pytest
 
 from firms_ua.cli.bigquery import SPEC_DIR, spec_files
 from firms_ua.datacatalog.bronze import FirmsBronze
+from firms_ua.datacatalog.gold import Features, GridCells
 from firms_ua.datacatalog.silver import FirmsSilver
 from firms_ua.datacatalog_core.bigquery import bigquery_schema, bigquery_type, external_table_spec, hive_keys
 
@@ -43,6 +44,16 @@ def test_unmapped_type_fails() -> None:
     """
     with pytest.raises(TypeError):
         bigquery_type(pl.List(pl.Int64))
+
+
+def test_list_columns_are_repeated_fields() -> None:
+    """
+    Gold neighbour lists become REPEATED INT64 fields; scalar columns stay NULLABLE.
+    """
+    fields = {c["name"]: c for c in bigquery_schema(GridCells)}
+    assert (fields["ring_1"]["type"], fields["ring_1"]["mode"]) == ("INT64", "REPEATED")
+    assert fields["is_target"]["mode"] == "NULLABLE"
+    assert hive_keys(Features) == "{snapshot:STRING}/{forecast_month:STRING}"
 
 
 def test_partition_columns_are_hive_keys_not_schema_columns() -> None:

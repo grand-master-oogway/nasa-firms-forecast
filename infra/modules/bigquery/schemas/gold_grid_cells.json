@@ -1,0 +1,58 @@
+{
+  "layer": "gold",
+  "table": "grid_cells",
+  "version": 1,
+  "path": "grid_cells/v1",
+  "hive_keys": "{boundary_version:STRING}",
+  "description": "Every H3 r6 cell of Ukraine plus a buffer strip, with neighbour lists; only `is_target` cells get forecasts.",
+  "schema": [
+    {
+      "name": "h3_r6",
+      "type": "INT64",
+      "mode": "NULLABLE",
+      "description": "H3 cell, resolution 6 (about 36 km2)"
+    },
+    {
+      "name": "latitude",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Cell centroid latitude"
+    },
+    {
+      "name": "longitude",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Cell centroid longitude"
+    },
+    {
+      "name": "is_target",
+      "type": "BOOL",
+      "mode": "NULLABLE",
+      "description": "Centroid on Ukrainian land (border polygon clipped to land): gets targets"
+    },
+    {
+      "name": "border_distance_km",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Centroid distance to the border polygon (with territorial sea), 0 inside"
+    },
+    {
+      "name": "ring_1",
+      "type": "INT64",
+      "mode": "REPEATED",
+      "description": "The 6 cells at grid distance 1"
+    },
+    {
+      "name": "ring_2",
+      "type": "INT64",
+      "mode": "REPEATED",
+      "description": "The 12 cells at grid distance 2"
+    },
+    {
+      "name": "disk_4",
+      "type": "INT64",
+      "mode": "REPEATED",
+      "description": "The 61 cells within grid distance 4 (about 26 km), the cell itself included"
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "layer": "gold",
+  "table": "cell_day",
+  "version": 1,
+  "path": "cell_day/v1",
+  "hive_keys": "{acq_date_kyiv:DATE}",
+  "description": "Preferred detections per H3 r6 cell and Kyiv day; cells with none are absent (a true zero on a covered day).",
+  "schema": [
+    {
+      "name": "h3_r6",
+      "type": "INT64",
+      "mode": "NULLABLE",
+      "description": "H3 cell, resolution 6"
+    },
+    {
+      "name": "n_detections",
+      "type": "INT64",
+      "mode": "NULLABLE",
+      "description": "Preferred detections, every type"
+    },
+    {
+      "name": "n_static",
+      "type": "INT64",
+      "mode": "NULLABLE",
+      "description": "Detections with type 2 (static land source) or is_persistent_hotspot"
+    },
+    {
+      "name": "n_other",
+      "type": "INT64",
+      "mode": "NULLABLE",
+      "description": "n_detections - n_static"
+    },
+    {
+      "name": "n_snpp",
+      "type": "INT64",
+      "mode": "NULLABLE",
+      "description": "Detections by Suomi NPP"
+    },
+    {
+      "name": "n_noaa20",
+      "type": "INT64",
+      "mode": "NULLABLE",
+      "description": "Detections by NOAA-20"
+    },
+    {
+      "name": "n_noaa21",
+      "type": "INT64",
+      "mode": "NULLABLE",
+      "description": "Detections by NOAA-21"
+    },
+    {
+      "name": "n_night",
+      "type": "INT64",
+      "mode": "NULLABLE",
+      "description": "Night detections"
+    },
+    {
+      "name": "frp_sum",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Sum of FRP, MW (grows with pixel size: a weak feature)"
+    },
+    {
+      "name": "frp_max",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Maximum FRP, MW"
+    },
+    {
+      "name": "run_id",
+      "type": "STRING",
+      "mode": "NULLABLE",
+      "description": "Dagster run that built the partition"
+    }
+  ]
+}

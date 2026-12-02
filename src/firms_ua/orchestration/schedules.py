@@ -8,6 +8,8 @@ Jobs, schedules and sensors: the ingestion runs on its own, with no manual launc
   was just materialized.
 - Silver follows bronze the same way (`silver_automation`). Its history is built once by a manual backfill of
   `silver_job` (activity first, then silver; see `orchestration/README.md`).
+- Gold coverage and cell-day follow silver through `gold_automation`, which is **stopped by default**: start it after
+  the gold history backfill (`gold_job`). Panel snapshots are built by hand (`gold_snapshot_job`).
 """
 
 from datetime import timedelta
@@ -18,6 +20,7 @@ import dagster as dg
 from firms_ua.common.settings import Settings
 from firms_ua.common.sources import HISTORY_START, default_catalog
 from firms_ua.orchestration.assets import firms_bronze, firms_raw
+from firms_ua.orchestration.gold_assets import gold_cell_day, gold_features, gold_grid_cells, gold_satellite_day_coverage
 from firms_ua.orchestration.partitions import to_key, to_partitions
 from firms_ua.orchestration.planning import missing_ranges
 from firms_ua.orchestration.silver_assets import firms_h3_activity, firms_silver
@@ -54,6 +57,27 @@ silver_automation: Final = dg.AutomationConditionSensorDefinition(
     "silver_automation",
     target=dg.AssetSelection.assets(firms_h3_activity, firms_silver),
     default_status=dg.DefaultSensorStatus.RUNNING,
+    minimum_interval_seconds=60,
+)
+
+gold_job: Final = dg.define_asset_job(
+    "firms_gold_job",
+    selection=[gold_satellite_day_coverage, gold_cell_day],
+    description="Silver -> gold coverage and cell-day counts for the selected Kyiv days; use it for the history backfill.",
+)
+
+gold_snapshot_job: Final = dg.define_asset_job(
+    "firms_gold_snapshot_job",
+    selection=[gold_grid_cells, gold_features],
+    description="Rebuild the grid (idempotent) and build a new immutable panel snapshot.",
+)
+
+# Rebuilds gold coverage and cell-day partitions whose silver changed. Stopped by default: start it once the gold
+# history is backfilled, so that the backfill is not split into many small runs.
+gold_automation: Final = dg.AutomationConditionSensorDefinition(
+    "gold_automation",
+    target=dg.AssetSelection.assets(gold_satellite_day_coverage, gold_cell_day),
+    default_status=dg.DefaultSensorStatus.STOPPED,
     minimum_interval_seconds=60,
 )
 
