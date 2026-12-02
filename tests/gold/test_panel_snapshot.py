@@ -186,3 +186,22 @@ def test_month_and_single_day_builds_agree_with_old_activity() -> None:
     assert snapshot.leakage_probe(full, month, D) == []
     assert row(month, day=D - timedelta(days=30))["days_since_active"] == 349.0
     assert row(month)["days_since_active"] == panel.DAYS_SINCE_CAP
+
+
+def test_batch_size_does_not_change_the_panel() -> None:
+    """
+    Cells built in different batches still see each other as neighbours, and their rows are the same as in one batch.
+    """
+    targets = sorted(h3.grid_disk(CENTER, 2))
+    grid = grid_frame(targets, buffer=[FAR])
+    counts = {
+        (targets[0], D - timedelta(days=1)): (5, 2),
+        (targets[3], D - timedelta(days=2)): 3,
+        (targets[-1], D + timedelta(days=1)): 4,
+        (FAR, D - timedelta(days=1)): 6,
+        (CENTER, D - timedelta(days=30)): 1,
+    }
+    full = inputs(grid, cell_days(counts), availability(FIRST, LAST, missing=[D - timedelta(days=3)]))
+    one_batch = panel.build_panel(full, D - timedelta(days=5), D + timedelta(days=1))
+    for batch_cells in (1, 4):
+        assert panel.build_panel(full, D - timedelta(days=5), D + timedelta(days=1), batch_cells=batch_cells).equals(one_batch)

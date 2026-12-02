@@ -7,7 +7,9 @@ never zeros: lags of such days are null, rolling sums and means use the days tha
 
 The panel is built one forecast month at a time over a dense cell x day frame (target cells only) that spans the longest
 lookback (365 days) before the month and the longest horizon after it; neighbour counts come from the sparse active
-cell-days of the whole grid, buffer cells included.
+cell-days of the whole grid, buffer cells included. Every feature is computed per cell, so the dense frame is built for
+`BATCH_CELLS` target cells at a time: the result is the same, and memory stays bounded (the whole grid at once is about
+7 million cell-days of ~60 columns, more than the Dagster VM has).
 """
 
 import math
@@ -33,6 +35,8 @@ DAYS_SINCE_CAP: Final = LOOKBACK_DAYS
 # 28 days of war history before the first forecast.
 FIRST_FORECAST_DATE: Final = date(2022, 3, 24)
 FEATURE_SPEC_VERSION: Final = 1
+# Target cells per dense frame: ~1,000 cells x ~400 days (a few hundred MB with all features).
+BATCH_CELLS: Final = 1024
 
 KEYS: Final = ("h3_r6", "forecast_date")
 TARGETS: Final = tuple(f"y_bin_h{h}" for h in HORIZONS) + tuple(f"y_count_h{h}" for h in HORIZONS)
@@ -89,28 +93,29 @@ def _days_info(inputs: PanelInputs, first: date, last: date) -> pl.DataFrame:
     )
 
 
-def _neighbour_counts(inputs: PanelInputs, first: date, last: date) -> pl.DataFrame:
+def _neighbour_counts(window: pl.DataFrame, grid: pl.DataFrame, targets: pl.DataFrame) -> pl.DataFrame:
     """
     Active neighbours (non-static detections) and their detections per target cell and day, for each neighbourhood.
 
-    Neighbourhoods are symmetric (b is in a's ring if and only if a is in b's), so each active cell's own lists say
-    which cells count it as a neighbour. The cell itself is excluded from `disk_4`.
+    `window` holds the cell-days of the frame's days. A neighbour counts when it is a grid cell (buffer cells included)
+    with non-static detections that day; each target's own neighbour lists say which cells those are. The cell itself
+    is excluded from `disk_4`.
     """
-    active = inputs.cell_day.filter(pl.col("acq_date_kyiv").is_between(first, last) & (pl.col("n_other") > 0)).select(
+    active = window.filter(pl.col("n_other") > 0).select(
         pl.col("h3_r6").alias("source"), pl.col("acq_date_kyiv").alias(_DAY), pl.col("n_other").cast(pl.Int64)
     )
-    lists = inputs.grid.select(pl.col("h3_r6").alias("source"), *NEIGHBOURHOODS)
-    joined = active.join(lists, on="source", how="inner")
+    active = active.join(grid.select(pl.col("h3_r6").alias("source")), on="source", how="semi")
+    lists = grid.join(targets, on="h3_r6", how="semi").select("h3_r6", *NEIGHBOURHOODS)
     frames = []
     for hood in NEIGHBOURHOODS:
         name = hood.replace("_", "")
-        exploded = joined.select("source", _DAY, "n_other", pl.col(hood).alias("h3_r6")).explode("h3_r6")
+        pairs = lists.select("h3_r6", pl.col(hood).alias("source")).explode("source")
         if hood == "disk_4":
-            exploded = exploded.filter(pl.col("h3_r6") != pl.col("source"))
+            pairs = pairs.filter(pl.col("source") != pl.col("h3_r6"))
         frames.append(
-            exploded.group_by("h3_r6", _DAY).agg(
-                pl.len().cast(pl.Int64).alias(f"{name}_active"), pl.col("n_other").sum().alias(f"{name}_n_other")
-            )
+            pairs.join(active, on="source", how="inner")
+            .group_by("h3_r6", _DAY)
+            .agg(pl.len().cast(pl.Int64).alias(f"{name}_active"), pl.col("n_other").sum().alias(f"{name}_n_other"))
         )
     out = frames[0]
     for frame in frames[1:]:
@@ -118,19 +123,18 @@ def _neighbour_counts(inputs: PanelInputs, first: date, last: date) -> pl.DataFr
     return out
 
 
-def _dense(inputs: PanelInputs, days: pl.DataFrame, first: date, last: date) -> pl.DataFrame:
+def _dense(window: pl.DataFrame, grid: pl.DataFrame, days: pl.DataFrame, targets: pl.DataFrame) -> pl.DataFrame:
     """
-    Target cells x days with counts (zero on covered days without detections, null on missing days), sorted.
+    `targets` x days with counts (zero on covered days without detections, null on missing days), sorted.
     """
-    targets = inputs.grid.filter(pl.col("is_target")).select("h3_r6").sort("h3_r6")
-    counts = inputs.cell_day.filter(pl.col("acq_date_kyiv").is_between(first, last)).select(
+    counts = window.join(targets, on="h3_r6", how="semi").select(
         "h3_r6",
         pl.col("acq_date_kyiv").alias(_DAY),
         pl.col("n_detections").cast(pl.Int64),
         pl.col("n_static").cast(pl.Int64),
         pl.col("n_other").cast(pl.Int64),
     )
-    neighbours = _neighbour_counts(inputs, first, last)
+    neighbours = _neighbour_counts(window, grid, targets)
     value_cols = ["n_detections", "n_static", "n_other", *(c for c in neighbours.columns if c not in ("h3_r6", _DAY))]
     frame = (
         targets.join(days.select(_DAY, "is_missing"), how="cross")
@@ -207,9 +211,15 @@ def _day_features(days: pl.DataFrame, catalog: Mapping[str, Satellite]) -> pl.Da
     )
 
 
-def build_panel(inputs: PanelInputs, first_forecast: date, last_forecast: date) -> pl.DataFrame:
+def build_panel(inputs: PanelInputs, first_forecast: date, last_forecast: date, *, batch_cells: int = BATCH_CELLS) -> pl.DataFrame:
     """
     Build the panel rows of forecast dates `[first_forecast, last_forecast]` (typically one month).
+
+    Args:
+        inputs: Grid, cell-days, availability and satellite catalog.
+        first_forecast: First forecast date D.
+        last_forecast: Last forecast date D.
+        batch_cells: Target cells per dense frame; changes memory use only, never the result.
 
     Returns:
         Frame with `KEYS`, `FEATURES` and `TARGETS` in the `Features` dtypes (no partition columns), sorted by key.
@@ -218,16 +228,23 @@ def build_panel(inputs: PanelInputs, first_forecast: date, last_forecast: date) 
     first_day = first_e - timedelta(days=LOOKBACK_DAYS - 1)
     last_day = last_e + timedelta(days=max(HORIZONS))
     days = _days_info(inputs, first_day, last_day)
-    frame = _cell_features(_dense(inputs, days, first_day, last_day))
-    frame = frame.join(_day_features(days, inputs.catalog), on=_DAY, how="left")
+    day_features = _day_features(days, inputs.catalog)
+    window = inputs.cell_day.filter(pl.col("acq_date_kyiv").is_between(first_day, last_day))
+    targets = inputs.grid.filter(pl.col("is_target")).select("h3_r6").sort("h3_r6")
     schema = Features.polars_schema()
-    return (
-        frame.filter(pl.col(_DAY).is_between(first_e, last_e))
+    columns = (*KEYS, *FEATURES, *TARGETS)
+    parts = [
+        _cell_features(_dense(window, inputs.grid, days, batch))
+        .join(day_features, on=_DAY, how="left")
+        .filter(pl.col(_DAY).is_between(first_e, last_e))
         .with_columns((pl.col(_DAY) + timedelta(days=1)).alias("forecast_date"))
-        .select(*KEYS, *FEATURES, *TARGETS)
-        .cast({c: schema[c] for c in (*KEYS, *FEATURES, *TARGETS)})
-        .sort(*KEYS)
-    )
+        .select(*columns)
+        .cast({c: schema[c] for c in columns})
+        for batch in targets.iter_slices(batch_cells)
+    ]
+    if not parts:
+        return pl.DataFrame(schema={c: schema[c] for c in columns})
+    return pl.concat(parts).sort(*KEYS)
 
 
 def require_contiguous(availability: pl.DataFrame, first: date, last: date) -> None:
