@@ -24,7 +24,7 @@ variable "project_name" {
 variable "github_repository" {
   type        = string
   description = "GitHub repository (owner/name) allowed to deploy."
-  default     = "grand-master-oogway/diploma"
+  default     = "grand-master-oogway/nasa-firms-forecast"
 }
 
 variable "github_repository_id" {
