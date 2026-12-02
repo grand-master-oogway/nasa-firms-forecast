@@ -6,5 +6,6 @@ Project notes that do not belong in code.
 - `probe_findings.md`: what FIRMS actually serves (availability, NRT retention, request cost, the S-NPP gap), measured on 2026-11-10.
 - `deploy.md`: how code reaches the VM (GitHub Actions over IAP), what is installed there, and how to run commands on it.
 - `bigquery.md`: querying bronze and silver from BigQuery (tables, example queries, cost, caveats).
+- `gold_panel_memory.md`: why the first gold snapshot ran out of memory on the VM and how the panel build was batched to fix it.
 - `silver_findings.json`: `firms-ua profile-bronze` over bronze 2022-02-24 .. 2026-11-24 (versions per source, UTC overpass hours,
   value quantiles, H3 r9 cells by active days per year); sets silver's label table, value ranges and hotspot threshold.
