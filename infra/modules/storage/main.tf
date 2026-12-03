@@ -1,5 +1,5 @@
 locals {
-  layers = ["raw", "bronze", "silver", "gold", "artifacts"]
+  layers = ["raw", "bronze", "silver", "gold", "serving", "artifacts"]
 
   # Versioning on everything except silver (rebuilt from bronze, overwrite is normal).
   versioned = {
@@ -7,6 +7,7 @@ locals {
     bronze    = true
     silver    = false
     gold      = true
+    serving   = true
     artifacts = true
   }
 }

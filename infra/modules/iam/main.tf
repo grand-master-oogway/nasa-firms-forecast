@@ -8,6 +8,7 @@ locals {
     silver    = "Bronze to silver transform"
     gold      = "Gold feature build"
     training  = "Model training (reads gold, writes MLflow artifacts)"
+    serving   = "Daily forecast (reads gold, writes serving)"
   }
 }
 
@@ -97,7 +98,7 @@ resource "google_storage_bucket_iam_member" "gold_replace_base_tables" {
     title       = "gold-base-tables"
     description = "Delete only in the base tables that replace partitions; snapshots stay immutable."
     expression = join(" || ", [
-      for folder in ["grid_cells/", "satellite_day_coverage/", "cell_day/", "norm/"] :
+      for folder in ["grid_cells/", "satellite_day_coverage/", "cell_day/", "norm/", "features_daily/"] :
       "resource.name.startsWith(\"projects/_/buckets/${var.buckets["gold"]}/objects/${folder}\")"
     ])
   }
@@ -105,6 +106,26 @@ resource "google_storage_bucket_iam_member" "gold_replace_base_tables" {
 
 resource "google_service_account_iam_member" "ingestion_impersonates_gold" {
   service_account_id = google_service_account.component["gold"].name
+  role               = "roles/iam.serviceAccountTokenCreator"
+  member             = google_service_account.component["ingestion"].member
+}
+
+# Serving: read gold (daily features), full object control on serving (a re-issued day and `latest/` are replaced).
+# The Dagster VM acts as it for the forecast step; models come through the MLflow server, not from the bucket.
+resource "google_storage_bucket_iam_member" "serving_read_gold" {
+  bucket = var.buckets["gold"]
+  role   = "roles/storage.objectViewer"
+  member = google_service_account.component["serving"].member
+}
+
+resource "google_storage_bucket_iam_member" "serving_write_serving" {
+  bucket = var.buckets["serving"]
+  role   = "roles/storage.objectAdmin"
+  member = google_service_account.component["serving"].member
+}
+
+resource "google_service_account_iam_member" "ingestion_impersonates_serving" {
+  service_account_id = google_service_account.component["serving"].name
   role               = "roles/iam.serviceAccountTokenCreator"
   member             = google_service_account.component["ingestion"].member
 }

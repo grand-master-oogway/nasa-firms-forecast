@@ -16,9 +16,12 @@ from firms_ua.orchestration.schedules import (
     ingest_job,
     ingest_schedule,
     ingestion_automation,
+    serving_automation,
+    serving_job,
     silver_automation,
     silver_job,
 )
+from firms_ua.orchestration.serving_assets import gold_features_daily, serving_forecast
 from firms_ua.orchestration.silver_assets import firms_h3_activity, firms_silver
 
 defs: Final = dg.Definitions(
@@ -32,9 +35,11 @@ defs: Final = dg.Definitions(
         gold_cell_day,
         gold_norm,
         gold_features,
+        gold_features_daily,
+        serving_forecast,
     ],
-    jobs=[ingest_job, silver_job, gold_job, gold_snapshot_job],
+    jobs=[ingest_job, silver_job, gold_job, gold_snapshot_job, serving_job],
     schedules=[ingest_schedule],
-    sensors=[ingestion_automation, silver_automation, gold_automation],
+    sensors=[ingestion_automation, silver_automation, gold_automation, serving_automation],
     resources={"pipeline": FirmsPipeline()},
 )

@@ -78,14 +78,22 @@ def test_definitions_load() -> None:
         "gold_grid_cells",
         "gold_satellite_day_coverage",
         "gold_cell_day",
+        "gold_features_daily",
+        "serving_forecast",
         "gold_norm",
         "gold_features",
     }
     assert [s.name for s in repo.schedule_defs] == ["ingest_schedule"]
-    assert sorted(s.name for s in repo.sensor_defs) == ["gold_automation", "ingestion_automation", "silver_automation"]
-    # Gold follows silver only once someone starts it (after the gold history backfill).
-    gold = next(s for s in repo.sensor_defs if s.name == "gold_automation")
-    assert gold.default_status == dg.DefaultSensorStatus.STOPPED
+    assert sorted(s.name for s in repo.sensor_defs) == [
+        "gold_automation",
+        "ingestion_automation",
+        "serving_automation",
+        "silver_automation",
+    ]
+    # Gold follows silver, and the forecast follows gold, only once someone starts them.
+    for name in ("gold_automation", "serving_automation"):
+        sensor = next(s for s in repo.sensor_defs if s.name == name)
+        assert sensor.default_status == dg.DefaultSensorStatus.STOPPED
 
 
 def test_raw_then_bronze_passes_the_check_and_rerun_skips(tmp_path: Path) -> None:

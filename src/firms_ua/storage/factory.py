@@ -16,7 +16,7 @@ def open_storage(root: str, layer: str, project: str | None = None, impersonate:
     Args:
         root: Either a local folder (`./data`, layers are sub-folders) or a bucket prefix (`gs://firms-ua-dev`,
             the layer is appended: `firms-ua-dev-raw`).
-        layer: `raw`, `bronze`, `silver`, `gold` or `artifacts`.
+        layer: `raw`, `bronze`, `silver`, `gold`, `serving` or `artifacts`.
         project: GCP project id (only used for `gs://` roots).
         impersonate: Service account email to act as (only used for `gs://` roots).
     """

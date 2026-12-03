@@ -17,7 +17,12 @@ from pathlib import Path
 from typing import Any, Final
 
 import mlflow
+import mlflow.pyfunc
 import polars as pl
+from mlflow.exceptions import MlflowException
+from mlflow.tracking import MlflowClient
+
+from firms_ua.ml.bundle import CHAMPION, ForecastModel
 
 EXPERIMENT: Final = "firms-ua/daily-r6"
 LOCAL_URI: Final = "sqlite:///mlflow.db"
@@ -108,9 +113,71 @@ def log_figure(figure: Any, name: str) -> None:  # noqa: ANN401  (a matplotlib F
     mlflow.log_figure(figure, name)
 
 
-def log_python_model(model: Any, name: str, input_example: Any = None) -> str:  # noqa: ANN401  (a picklable model bundle)
+class _Served(mlflow.pyfunc.PythonModel):
     """
-    Log a pickled model bundle under `name`; return the model URI.
+    MLflow's wrapper around a `ForecastModel`; the pipeline unwraps it and calls the model with Polars rows.
     """
-    info = mlflow.sklearn.log_model(model, name=name, input_example=input_example, serialization_format="cloudpickle")
-    return info.model_uri
+
+    def __init__(self, bundle: ForecastModel) -> None:
+        self.bundle = bundle
+
+    # No type hint on `model_input`: MLflow would read one as an input schema and convert the input to match it.
+    def predict(self, context, model_input, params=None):  # noqa: ANN001, ANN201, ARG002  (MLflow's interface)
+        """
+        Return calibrated probabilities for a pandas or Polars frame.
+        """
+        rows = model_input if isinstance(model_input, pl.DataFrame) else pl.from_pandas(model_input)
+        return self.bundle.predict(rows)
+
+
+def register(bundle: ForecastModel, name: str, *, champion: bool = False) -> str:
+    """
+    Log `bundle` in the active run, register it as a new version of `name` and return the version.
+
+    With `champion`, the version also takes the `champion` alias that the daily forecast loads.
+    """
+    info = mlflow.pyfunc.log_model(name="model", python_model=_Served(bundle), registered_model_name=name)
+    version = str(info.registered_model_version)
+    if champion:
+        MlflowClient().set_registered_model_alias(name, CHAMPION, version)
+    return version
+
+
+class ChampionMissingError(LookupError):
+    """
+    A registered model has no `champion` version.
+    """
+
+
+def connect() -> str:
+    """
+    Point MLflow at `MLFLOW_TRACKING_URI` (or the local SQLite file) without choosing an experiment; return the URI.
+    """
+    uri = os.environ.get("MLFLOW_TRACKING_URI", LOCAL_URI)
+    mlflow.set_tracking_uri(uri)
+    return uri
+
+
+def load_champions(names: Mapping[str, str]) -> dict[str, tuple[ForecastModel, str]]:
+    """
+    Load the champion of every registry name in `names` (target -> name); return target -> (model, "name/version").
+
+    Raises:
+        ChampionMissingError: Listing the names without a champion.
+    """
+    client = MlflowClient()
+    versions: dict[str, str] = {}
+    missing = []
+    for name in sorted(set(names.values())):
+        try:
+            versions[name] = str(client.get_model_version_by_alias(name, CHAMPION).version)
+        except MlflowException:
+            missing.append(name)
+    if missing:
+        msg = f"no '{CHAMPION}' version of {missing}: register and promote the models first (Stage 3)"
+        raise ChampionMissingError(msg)
+    out = {}
+    for target, name in names.items():
+        served = mlflow.pyfunc.load_model(f"models:/{name}/{versions[name]}").unwrap_python_model()
+        out[target] = (served.bundle, f"{name}/{versions[name]}")
+    return out

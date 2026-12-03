@@ -21,6 +21,12 @@ dependencies = [
 
 [project.optional-dependencies]
 # Training and evaluation (laptop, training VM): `pip install -e .[ml]`. The Dagster VM does not need it.
+# Serving (the Dagster VM loads the champion models): `pip install .[serve]`.
+serve = [
+    "scikit-learn>=1.9",
+    "lightgbm>=4.7",
+    "mlflow>=3.18",
+]
 ml = [
     "scikit-learn>=1.9",
     "lightgbm>=4.7",
