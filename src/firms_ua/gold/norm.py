@@ -226,11 +226,16 @@ def disk_rates(raw: pl.DataFrame, grid: pl.DataFrame) -> pl.DataFrame:
         .join(grid.select(pl.col("h3_r6").alias("source")), on="source", how="semi")
     )
     sizes = pairs.group_by("h3_r6").agg(pl.len().cast(pl.Int64).alias("n_cells"))
-    sums = (
-        pairs.join(raw.filter(pl.col("lambda_raw") > 0).rename({"h3_r6": "source"}), on="source", how="inner")
+    # One satellite and week at a time: joining every non-zero rate with its 61 neighbours at once takes gigabytes.
+    active = raw.filter(pl.col("lambda_raw") > 0).select("satellite", "week_of_year", pl.col("h3_r6").alias("source"), "lambda_raw")
+    parts = [
+        pairs.join(part, on="source", how="inner")
         .group_by("satellite", "h3_r6", "week_of_year")
         .agg(pl.col("lambda_raw").sum().alias("raw_sum"))
-    )
+        for part in active.partition_by("satellite", "week_of_year")
+    ]
+    schema = {"satellite": raw.schema["satellite"], "h3_r6": pl.UInt64, "week_of_year": pl.UInt8, "raw_sum": pl.Float64}
+    sums = pl.concat(parts) if parts else pl.DataFrame(schema=schema)
     return (
         raw.select("satellite", "h3_r6", "week_of_year", "n_obs_days")
         .join(sizes, on="h3_r6", how="left")
