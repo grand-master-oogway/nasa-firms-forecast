@@ -37,6 +37,11 @@ if [ ! -x /usr/local/sbin/firms-ua-install ]; then
   echo "the VM startup script has not run yet (no firms-ua-install)" >&2
   exit 1
 fi
+# LightGBM (serve extra) needs the OpenMP runtime, which the Debian image does not ship.
+if ! dpkg -s libgomp1 >/dev/null 2>&1; then
+  DEBIAN_FRONTEND=noninteractive apt-get update -y
+  DEBIAN_FRONTEND=noninteractive apt-get install -y libgomp1
+fi
 /usr/local/sbin/firms-ua-install "$wheel[serve]"
 
 install -d -m 755 /etc/firms-ua

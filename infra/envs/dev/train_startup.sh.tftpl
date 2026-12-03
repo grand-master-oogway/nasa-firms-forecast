@@ -13,6 +13,11 @@ if ! command -v uv >/dev/null 2>&1; then
   apt-get install -y curl ca-certificates git
   curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 INSTALLER_NO_MODIFY_PATH=1 sh
 fi
+# OpenMP runtime for LightGBM (checked on its own: a VM whose first boot already installed uv still gets it).
+if ! dpkg -s libgomp1 >/dev/null 2>&1; then
+  apt-get update -y
+  apt-get install -y libgomp1
+fi
 
 mkdir -p /opt/firms-ua
 if [ ! -x /opt/firms-ua/venv/bin/python ]; then
