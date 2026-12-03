@@ -8,7 +8,7 @@ import polars as pl
 
 from firms_ua.ml.final import BASELINES
 
-_METRICS: Final = ("pr_auc", "brier", "precision_top1pct", "roc_auc")
+_METRICS: Final = ("pr_auc", "pr_auc_lift", "capture_top5pct", "precision_top1pct", "brier_skill", "roc_auc")
 
 
 def model_table(folds: pl.DataFrame) -> pl.DataFrame:

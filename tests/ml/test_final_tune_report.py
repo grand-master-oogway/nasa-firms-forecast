@@ -100,6 +100,9 @@ def test_report_lift_over_the_best_baseline() -> None:
             "brier": [0.01] * 6,
             "precision_top1pct": [0.5] * 6,
             "roc_auc": [0.8] * 6,
+            "pr_auc_lift": [20.0] * 6,
+            "capture_top5pct": [0.3] * 6,
+            "brier_skill": [0.05] * 6,
         }
     )
     table = model_table(folds)

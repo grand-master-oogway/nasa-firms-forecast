@@ -34,6 +34,7 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
         horizons=args.horizons,
         folds=folds,
         sample=Subsample(negative_rate=args.negative_rate, seed=args.seed),
+        model_params={"lightgbm": json.loads(Path(args.lightgbm_params).read_text(encoding="utf-8"))} if args.lightgbm_params else {},
     )
     gold = open_storage(settings.storage_root, "gold", settings.gcp_project)
     table = run_backtest(gold, spec)
@@ -57,6 +58,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     parser.add_argument("--negative-rate", type=float, default=0.05)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--out", help="CSV of per-fold metrics")
+    parser.add_argument("--lightgbm-params", help="JSON file of LightGBM parameters (e.g. from `tune`)")
     parser.set_defaults(run=run)
     register_more(sub)
 

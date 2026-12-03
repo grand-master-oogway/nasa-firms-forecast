@@ -90,3 +90,18 @@ def test_ranking_metrics_use_raw_scores() -> None:
     ranked = metrics.evaluate(days, y, p, scores=scores)
     assert ranked["roc_auc"] == pytest.approx(1.0)
     assert ranked["brier"] == pytest.approx(metrics.evaluate(days, y, p)["brier"])
+
+
+def test_capture_lift_and_brier_skill() -> None:
+    """
+    One day of 100 rows with 4 events, 2 of them in the top 5%: capture 50%; lift and skill against the base rate.
+    """
+    days = np.zeros(100)
+    p = np.linspace(1, 0, 100)
+    y = np.zeros(100, dtype=np.int8)
+    y[[0, 3, 50, 90]] = 1
+    values = metrics.evaluate(days, y, np.full(100, 0.04), scores=p)
+    assert values["capture_top5pct"] == pytest.approx(0.5)
+    assert values["capture_top1pct"] == pytest.approx(0.25)
+    assert values["pr_auc_lift"] == pytest.approx(values["pr_auc"] / 0.04)
+    assert values["brier_skill"] == pytest.approx(0.0)  # forecasting the base rate is the reference
