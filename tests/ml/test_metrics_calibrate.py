@@ -76,3 +76,17 @@ def test_one_class_gives_a_constant() -> None:
     cal = calibrate.fit_calibrator(np.array([0.1, 0.5]), np.array([0, 0]))
     assert cal.method is calibrate.Method.CONSTANT
     assert cal.apply(np.array([0.9])).tolist() == [0.0]
+
+
+def test_ranking_metrics_use_raw_scores() -> None:
+    """
+    Per-month calibration maps month A's scores below month B's: on the pooled rows only the raw scores keep the ranking.
+    """
+    scores = np.tile([0.0, 1.0], 100)
+    y = np.tile([0, 1], 100).astype(np.int8)
+    p = np.where(np.arange(200) < 100, scores * 0.1, 0.5 + scores * 0.1)  # month B's 0 above month A's 1
+    days = np.zeros(200)
+    assert metrics.evaluate(days, y, p)["roc_auc"] < 1.0
+    ranked = metrics.evaluate(days, y, p, scores=scores)
+    assert ranked["roc_auc"] == pytest.approx(1.0)
+    assert ranked["brier"] == pytest.approx(metrics.evaluate(days, y, p)["brier"])

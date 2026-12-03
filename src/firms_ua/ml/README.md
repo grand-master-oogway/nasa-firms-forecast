@@ -23,7 +23,8 @@ Rules the code keeps:
   validation starts at T+5. The hold-out (from 2026-06-01) is not used for tuning.
 - Rows with a null target are dropped, never filled.
 - Training keeps all positives and 5% of negatives (`Subsample`); scores are calibrated on full, unsampled rows before
-  any probability metric is computed.
+  any probability metric is computed. Ranking metrics (PR-AUC, ROC-AUC, top 1%) use the raw scores: pooling
+  probabilities calibrated per month would mix several maps and distort the ranking (see `metrics.py`).
 - Order of work (Stage 3): `backtest` (all models, 8 folds) → `tune` → `backtest` again with the tuned LightGBM →
   `final --params best_params.json --promote`. The tracking server comes from `MLFLOW_TRACKING_URI`.
 - Promotion rule: hold-out PR-AUC above every baseline and a Brier score not above the best baseline's; the verdict is
