@@ -100,8 +100,8 @@ def test_impersonation_uses_the_target_account(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr("firms_ua.storage.gcs._credentials", fake_credentials)
     acting = open_storage("gs://firms-ua-dev", "silver", "p", impersonate="silver@p.iam.gserviceaccount.com")
     plain = open_storage("gs://firms-ua-dev", "silver", "p")
-    assert acting._client.credentials == "creds:silver@p.iam.gserviceaccount.com"  # type: ignore[attr-defined]
-    assert plain._client.credentials is None  # type: ignore[attr-defined]
+    assert acting._client.credentials == "creds:silver@p.iam.gserviceaccount.com"  # ty: ignore[missing-attribute]
+    assert plain._client.credentials is None  # ty: ignore[missing-attribute]
     assert asked == ["silver@p.iam.gserviceaccount.com"]
 
 

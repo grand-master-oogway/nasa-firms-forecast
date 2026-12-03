@@ -6,7 +6,7 @@ Partition columns are not file columns: BigQuery gets them from the Hive folder 
 """
 
 import json
-from typing import Any, Final
+from typing import Any, Final, cast
 
 import polars as pl
 
@@ -19,8 +19,8 @@ def _column(name: str, dtype: pl.DataType, description: str) -> dict[str, str]:
     """
     One BigQuery field; a Polars List becomes a REPEATED field of its element type (Terraform enables list inference).
     """
-    if dtype.base_type() == pl.List:
-        return {"name": name, "type": bigquery_type(dtype.inner), "mode": "REPEATED", "description": description}  # type: ignore[attr-defined]
+    if isinstance(dtype, pl.List):
+        return {"name": name, "type": bigquery_type(cast("pl.DataType", dtype.inner)), "mode": "REPEATED", "description": description}
     return {"name": name, "type": bigquery_type(dtype), "mode": "NULLABLE", "description": description}
 
 
