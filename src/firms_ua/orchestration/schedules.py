@@ -20,7 +20,7 @@ import dagster as dg
 from firms_ua.common.settings import Settings
 from firms_ua.common.sources import HISTORY_START, default_catalog
 from firms_ua.orchestration.assets import firms_bronze, firms_raw
-from firms_ua.orchestration.gold_assets import gold_cell_day, gold_features, gold_grid_cells, gold_satellite_day_coverage
+from firms_ua.orchestration.gold_assets import gold_cell_day, gold_features, gold_grid_cells, gold_norm, gold_satellite_day_coverage
 from firms_ua.orchestration.partitions import to_key, to_partitions
 from firms_ua.orchestration.planning import missing_ranges
 from firms_ua.orchestration.silver_assets import firms_h3_activity, firms_silver
@@ -68,8 +68,8 @@ gold_job: Final = dg.define_asset_job(
 
 gold_snapshot_job: Final = dg.define_asset_job(
     "firms_gold_snapshot_job",
-    selection=[gold_grid_cells, gold_features],
-    description="Rebuild the grid (idempotent) and build a new immutable panel snapshot.",
+    selection=[gold_grid_cells, gold_norm, gold_features],
+    description="Rebuild the grid (idempotent), build the norm if its method version is new, and build a new immutable panel snapshot.",
 )
 
 # Rebuilds gold coverage and cell-day partitions whose silver changed. Stopped by default: start it once the gold

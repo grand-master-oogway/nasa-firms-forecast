@@ -23,7 +23,7 @@ import polars as pl
 
 from firms_ua.common.sources import SP_LAST_DAY
 from firms_ua.datacatalog.gold import HORIZONS, Features
-from firms_ua.gold import panel
+from firms_ua.gold import norm, panel
 from firms_ua.gold.coverage import GAP_THRESHOLD
 from firms_ua.gold.grid import GRID_MARGIN_KM, RESOLUTION
 
@@ -42,11 +42,14 @@ def code_version() -> str:
     return f"{package}+{os.environ.get('GIT_SHA', 'nogit')}"
 
 
-def panel_config(satellites: Sequence[str], boundary_version: str, buffer_km: float) -> dict[str, Any]:
+def panel_config(satellites: Sequence[str], boundary_version: str, buffer_km: float, norm_method: str) -> dict[str, Any]:
     """
     Return the configuration that defines the panel's content (everything here enters the snapshot id).
     """
     return {
+        "norm_method": norm_method,
+        "excess_quantile": norm.EXCESS_QUANTILE,
+        "excess_windows": list(panel.EXCESS_WINDOWS),
         "feature_spec_version": panel.FEATURE_SPEC_VERSION,
         "resolution": RESOLUTION,
         "day": "Europe/Kyiv calendar day",
@@ -123,7 +126,7 @@ def check_month(rows: pl.DataFrame, n_targets: int, first: date, last: date, mis
     for h in HORIZONS:
         target_day = pl.col("forecast_date") + timedelta(days=h - 1)
         allowed = target_day.is_in(list(missing)) | (target_day > last_complete)
-        for name in (f"y_bin_h{h}", f"y_count_h{h}"):
+        for name in (f"{kind}_h{h}" for kind in panel.TARGET_KINDS):
             bad = rows.filter(pl.col(name).is_null() & ~allowed).height
             if bad:
                 problems.append(f"{name}: {bad} unexpected nulls")

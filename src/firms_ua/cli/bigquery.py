@@ -8,7 +8,7 @@ from typing import Final
 
 from firms_ua.common.settings import Settings
 from firms_ua.datacatalog.bronze import FirmsBronze
-from firms_ua.datacatalog.gold import CellDay, Features, GridCells, SatelliteDayCoverage
+from firms_ua.datacatalog.gold import CellDay, Features, GridCells, Norm, SatelliteDayCoverage
 from firms_ua.datacatalog.silver import FirmsSilver, H3DailyActivity
 from firms_ua.datacatalog_core.bigquery import spec_json
 from firms_ua.datacatalog_core.parquet_table import ParquetTable
@@ -21,6 +21,7 @@ BIGQUERY_TABLES: Final[tuple[type[ParquetTable], ...]] = (
     GridCells,
     SatelliteDayCoverage,
     CellDay,
+    Norm,
     Features,
 )
 SPEC_DIR: Final = Path("infra/modules/bigquery/schemas")

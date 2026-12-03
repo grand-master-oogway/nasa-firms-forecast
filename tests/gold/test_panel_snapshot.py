@@ -142,7 +142,7 @@ def test_snapshot_id_is_stable_and_sensitive() -> None:
     """
     Same inputs give the same id; a config, input content or code change gives another.
     """
-    cfg = snapshot.panel_config(["noaa20", "snpp"], "v1", 30.0)
+    cfg = snapshot.panel_config(["noaa20", "snpp"], "v1", 30.0, "pooled-test")
     hashes = {"cell_day": "aa", "satellite_day_coverage": "bb"}
     first = snapshot.snapshot_id(cfg, hashes, "0.1.0+abc", D)
     assert first == snapshot.snapshot_id(cfg, dict(reversed(hashes.items())), "0.1.0+abc", D)

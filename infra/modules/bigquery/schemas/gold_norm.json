@@ -1,0 +1,70 @@
+{
+  "layer": "gold",
+  "table": "norm",
+  "version": 1,
+  "path": "norm/v1",
+  "hive_keys": "{method_version:STRING}",
+  "description": "Pre-war norm: the expected detections per observed day of a satellite, per cell and week of the year. Built from 2018-01-01..2022-02-23, observed days only (status ok or quiet), and shrunk towards the cell's disk_4 rate. NOAA-21 has no pre-war data: its rows copy NOAA-20.",
+  "schema": [
+    {
+      "name": "satellite",
+      "type": "STRING",
+      "mode": "NULLABLE",
+      "description": "Satellite"
+    },
+    {
+      "name": "h3_r6",
+      "type": "INT64",
+      "mode": "NULLABLE",
+      "description": "H3 cell, resolution 6 (every grid cell, buffer included)"
+    },
+    {
+      "name": "week_of_year",
+      "type": "INT64",
+      "mode": "NULLABLE",
+      "description": "Week of the year 1..52: (day of year - 1) // 7 + 1, days 358..366 in week 52"
+    },
+    {
+      "name": "lambda_raw",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Detections per observed day in weeks w-2..w+2 (pooled mean or median of years)"
+    },
+    {
+      "name": "lambda_shrunk",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "lambda_raw shrunk towards the disk_4 rate: (raw * days + k * disk) / (days + k); always > 0 (the norm used)"
+    },
+    {
+      "name": "n_obs_days",
+      "type": "INT64",
+      "mode": "NULLABLE",
+      "description": "Observed satellite-days behind the estimate"
+    },
+    {
+      "name": "n_years",
+      "type": "INT64",
+      "mode": "NULLABLE",
+      "description": "Years with observed days in the window"
+    },
+    {
+      "name": "static_cell",
+      "type": "BOOL",
+      "mode": "NULLABLE",
+      "description": "The cell had a static-source detection in the norm period (cell class)"
+    },
+    {
+      "name": "dispersion",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Negative-binomial alpha of the cell's class (variance = norm + alpha * norm^2; 0 = Poisson), fitted on the norm period"
+    },
+    {
+      "name": "run_id",
+      "type": "STRING",
+      "mode": "NULLABLE",
+      "description": "Dagster run that built the partition"
+    }
+  ]
+}

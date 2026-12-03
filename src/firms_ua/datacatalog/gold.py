@@ -1,8 +1,9 @@
 """
 Gold tables: the H3 r6 x Kyiv-day panel for forecasting thermal-anomaly activity.
 
-`GridCells`, `SatelliteDayCoverage` and `CellDay` are base tables (rebuilt per partition); `Features` is an immutable
-snapshot built on demand. A detection is the center of a VIIRS pixel, and a day without data is missing, never zero.
+`GridCells`, `SatelliteDayCoverage` and `CellDay` are base tables (rebuilt per partition); `Norm` is the static
+pre-war norm (one partition per method version); `Features` is an immutable snapshot built on demand. A detection is
+the center of a VIIRS pixel, and a day without data is missing, never zero.
 """
 
 import pandera.polars as pa
@@ -95,6 +96,39 @@ class CellDay(ParquetTable):
         metadata = {"version": 1, "partition_by": ("acq_date_kyiv",)}
 
 
+class Norm(ParquetTable):
+    """
+    Pre-war norm: the expected detections per observed day of a satellite, per cell and week of the year.
+
+    Built from 2018-01-01..2022-02-23, observed days only (status ok or quiet), and shrunk towards the cell's disk_4 rate.
+    NOAA-21 has no pre-war data: its rows copy NOAA-20.
+    """
+
+    satellite: pl.Enum(SATELLITES) = pa.Field(description="Satellite")
+    h3_r6: pl.UInt64 = pa.Field(description="H3 cell, resolution 6 (every grid cell, buffer included)")
+    week_of_year: pl.UInt8 = pa.Field(description="Week of the year 1..52: (day of year - 1) // 7 + 1, days 358..366 in week 52")
+    lambda_raw: pl.Float32 = pa.Field(description="Detections per observed day in weeks w-2..w+2 (pooled mean or median of years)")
+    lambda_shrunk: pl.Float32 = pa.Field(
+        description="lambda_raw shrunk towards the disk_4 rate: (raw * days + k * disk) / (days + k); always > 0 (the norm used)"
+    )
+    n_obs_days: pl.UInt16 = pa.Field(description="Observed satellite-days behind the estimate")
+    n_years: pl.UInt8 = pa.Field(description="Years with observed days in the window")
+    static_cell: pl.Boolean = pa.Field(description="The cell had a static-source detection in the norm period (cell class)")
+    dispersion: pl.Float32 = pa.Field(
+        description="Negative-binomial alpha of the cell's class (variance = norm + alpha * norm^2; 0 = Poisson), fitted on the norm period"
+    )
+    run_id: pl.String = pa.Field(description="Dagster run that built the partition", metadata={"lineage": True})
+    method_version: pl.String = pa.Field(description="Variant, shrinkage, period and algorithm version (partition)")
+
+    class Config:
+        """
+        Table identity and layout.
+        """
+
+        name = "gold.norm"
+        metadata = {"version": 1, "partition_by": ("method_version",)}
+
+
 class Features(ParquetTable):
     """
     One row per target cell and forecast date D: features from data up to the end of D-1, targets for days D-1+h.
@@ -151,6 +185,18 @@ class Features(ParquetTable):
     day_of_week: pl.Float32 = pa.Field(description="ISO day of week of D, 1 = Monday")
     doy_sin: pl.Float32 = pa.Field(description="sin(2 pi day-of-year / 365.25) of D")
     doy_cos: pl.Float32 = pa.Field(description="cos(2 pi day-of-year / 365.25) of D")
+    # Pre-war norm (gold.norm): excess = detections above the Poisson 95th percentile of the norm.
+    lambda_norm_h1: pl.Float32 = pa.Field(nullable=True, description="Norm detections on D: sum over the satellites scheduled that day")
+    lambda_norm_h2: pl.Float32 = pa.Field(nullable=True, description="Norm detections on D+1: sum over the satellites scheduled that day")
+    lambda_norm_h3: pl.Float32 = pa.Field(nullable=True, description="Norm detections on D+2: sum over the satellites scheduled that day")
+    lambda_norm_h4: pl.Float32 = pa.Field(nullable=True, description="Norm detections on D+3: sum over the satellites scheduled that day")
+    lambda_norm_h5: pl.Float32 = pa.Field(nullable=True, description="Norm detections on D+4: sum over the satellites scheduled that day")
+    excess_ratio_sum7: pl.Float32 = pa.Field(nullable=True, description="log((detections + 1) / (norm + 1)) over D-7..D-1 (days with data)")
+    excess_ratio_sum28: pl.Float32 = pa.Field(
+        nullable=True, description="log((detections + 1) / (norm + 1)) over D-28..D-1 (days with data)"
+    )
+    excess_days28: pl.Float32 = pa.Field(nullable=True, description="Days above the norm's 95th percentile over D-28..D-1")
+    disk4_excess_sum7: pl.Float32 = pa.Field(nullable=True, description="disk_4 cell-days (self excluded) above the norm over D-7..D-1")
     # Targets: target day of horizon h is D-1+h.
     y_bin_h1: pl.Boolean = pa.Field(nullable=True, description="Any detection on D (null: missing or incomplete day)")
     y_bin_h2: pl.Boolean = pa.Field(nullable=True, description="Any detection on D+1")
@@ -162,6 +208,13 @@ class Features(ParquetTable):
     y_count_h3: pl.UInt32 = pa.Field(nullable=True, description="Detections on D+2")
     y_count_h4: pl.UInt32 = pa.Field(nullable=True, description="Detections on D+3")
     y_count_h5: pl.UInt32 = pa.Field(nullable=True, description="Detections on D+4")
+    y_excess_h1: pl.Boolean = pa.Field(
+        nullable=True, description="Detections on D above the norm's 95th percentile (satellites with data that day; null like y_bin)"
+    )
+    y_excess_h2: pl.Boolean = pa.Field(nullable=True, description="Detections on D+1 above the norm's 95th percentile")
+    y_excess_h3: pl.Boolean = pa.Field(nullable=True, description="Detections on D+2 above the norm's 95th percentile")
+    y_excess_h4: pl.Boolean = pa.Field(nullable=True, description="Detections on D+3 above the norm's 95th percentile")
+    y_excess_h5: pl.Boolean = pa.Field(nullable=True, description="Detections on D+4 above the norm's 95th percentile")
     snapshot: pl.String = pa.Field(description="Snapshot id (partition)")
     forecast_month: pl.String = pa.Field(description="YYYY-MM of forecast_date (partition)")
 
@@ -171,4 +224,4 @@ class Features(ParquetTable):
         """
 
         name = "gold.features"
-        metadata = {"version": 1, "partition_by": ("snapshot", "forecast_month")}
+        metadata = {"version": 2, "partition_by": ("snapshot", "forecast_month")}

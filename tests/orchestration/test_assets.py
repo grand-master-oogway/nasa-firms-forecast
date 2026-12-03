@@ -78,6 +78,7 @@ def test_definitions_load() -> None:
         "gold_grid_cells",
         "gold_satellite_day_coverage",
         "gold_cell_day",
+        "gold_norm",
         "gold_features",
     }
     assert [s.name for s in repo.schedule_defs] == ["ingest_schedule"]

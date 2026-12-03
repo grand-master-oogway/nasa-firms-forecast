@@ -14,16 +14,16 @@ from test_silver_assets import RANGE_END, RANGE_START, LocalPipeline, seed_bronz
 from bronze_factory import bronze
 from firms_ua.common.sources import default_catalog
 from firms_ua.common.windows import Window
-from firms_ua.datacatalog.gold import CellDay, Features, GridCells, SatelliteDayCoverage
-from firms_ua.gold import coverage
+from firms_ua.datacatalog.gold import CellDay, Features, GridCells, Norm, SatelliteDayCoverage
+from firms_ua.gold import coverage, norm
 from firms_ua.gold.grid import boundary_version
 from firms_ua.gold.land import default_land
 from firms_ua.ingestion.log import LogEntry, record
-from firms_ua.orchestration.gold_assets import gold_cell_day, gold_features, gold_satellite_day_coverage
+from firms_ua.orchestration.gold_assets import gold_cell_day, gold_features, gold_norm, gold_satellite_day_coverage
 from firms_ua.orchestration.silver_assets import firms_h3_activity, firms_silver
 from firms_ua.silver.border import default_border
 from firms_ua.storage.local import LocalStorage
-from gold.gold_factory import CENTER, cell_days, grid_frame
+from gold.gold_factory import CENTER, availability, cell_days, coverage_rows, grid_frame, norm_frame
 
 LOGGED_AT = datetime(2026, 11, 10, tzinfo=UTC)
 
@@ -125,6 +125,31 @@ def seed_gold(root: Path, first: date, last: date, missing: set[date]) -> None:
     ]
     SatelliteDayCoverage.write(pl.concat(frames), gold, LOGGED_AT)
     CellDay.write(cell_days({(CENTER, d): 1 for d in days[::5]}), gold, LOGGED_AT)
+    Norm.write(norm_frame([CENTER, neighbour], version=norm.DEFAULT_METHOD.version), gold, LOGGED_AT)
+
+
+def test_norm_is_built_checked_and_reused(tmp_path: Path) -> None:
+    """
+    The norm covers every satellite, grid cell and week, is written under its method version, and a rerun reuses it.
+    """
+    gold = LocalStorage(tmp_path / "gold")
+    version = boundary_version(default_border(), default_land(), 30.0)
+    neighbour = sorted(h3.grid_ring(CENTER, 1))[0]
+    GridCells.write(grid_frame([CENTER, neighbour], version=version), gold, LOGGED_AT)
+    method = norm.DEFAULT_METHOD
+    SatelliteDayCoverage.write(coverage_rows(availability(method.first, method.last)), gold, LOGGED_AT)
+    CellDay.write(cell_days({(CENTER, date(2019, 7, d)): 2 for d in range(1, 29)}), gold, LOGGED_AT)
+    resources = {"pipeline": LocalPipeline(root=str(tmp_path))}
+    result = dg.materialize([gold_norm], resources=resources, raise_on_error=False)
+    assert result.success
+    rows = Norm.scan_dataset(gold).collect()
+    assert rows.height == 3 * norm.WEEKS * 2
+    assert rows["method_version"].unique().to_list() == [method.version]
+    july = rows.filter((pl.col("h3_r6") == CENTER) & (pl.col("satellite") == "noaa20") & (pl.col("week_of_year") == 27))
+    assert july["lambda_raw"].item() > 0
+    again = dg.materialize([gold_norm], resources=resources, raise_on_error=False)
+    [mat] = again.asset_materializations_for_node("gold_norm")
+    assert mat.metadata["reused"].value is True
 
 
 def test_snapshot_is_built_checked_and_reused(tmp_path: Path) -> None:
@@ -139,7 +164,7 @@ def test_snapshot_is_built_checked_and_reused(tmp_path: Path) -> None:
     assert result.success
     assert all(c.passed for c in result.get_asset_check_evaluations())
     [mat] = result.asset_materializations_for_node("gold_features")
-    snap = mat.metadata["snapshot"].value
+    snap = str(mat.metadata["snapshot"].value)
     assert snap.startswith("20240712-")
     gold = LocalStorage(tmp_path / "gold")
     rows = Features.scan_dataset(gold).collect()
