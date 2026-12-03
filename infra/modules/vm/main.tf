@@ -5,7 +5,7 @@ resource "google_compute_instance" "dagster" {
   zone         = var.zone
   machine_type = var.machine_type
   labels       = var.labels
-  tags         = ["iap-access"]
+  tags         = ["iap-access", "mlflow-server"]
 
   deletion_protection       = var.deletion_protection
   allow_stopping_for_update = true

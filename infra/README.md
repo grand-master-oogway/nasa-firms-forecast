@@ -37,3 +37,30 @@ Create a pool/provider bound to this repo and a service account for CI with plan
 (`roles/viewer` plus read on the state bucket). Then set repository **variables**:
 `WIF_PROVIDER`, `WIF_SERVICE_ACCOUNT`, `TF_STATE_BUCKET`, `GCP_PROJECT_ID`.
 Until `WIF_PROVIDER` is set, the `plan` job is skipped; `validate` (fmt, validate, tflint) always runs.
+
+## MLflow and the training VM
+
+The MLflow tracking server runs on the Dagster VM (systemd `mlflow-server`, installed by `deploy/vm/setup.sh`):
+SQLite store in `/var/lib/firms-ua/mlflow`, artifacts proxied to `gs://firms-ua-dev-artifacts/mlflow`, a daily store
+backup to `mlflow-backup/`. Port 5000 is open only to the IAP range and to VMs tagged `firms-training`.
+
+From the laptop:
+
+```
+gcloud compute start-iap-tunnel firms-ua-dev-dagster 5000 --local-host-port=localhost:5000 --zone europe-west1-b
+export MLFLOW_TRACKING_URI=http://localhost:5000      # UI: http://localhost:5000
+```
+
+The training VM (`firms-ua-dev-train`, Spot `n2-highmem-16`, module `train_vm`) is created stopped; Terraform does not
+start or stop it afterwards. One experiment session:
+
+```
+gcloud compute instances start firms-ua-dev-train --zone europe-west1-b
+uv build --wheel && gcloud compute scp dist/firms_ua-*.whl firms-ua-dev-train:~/ --zone europe-west1-b --tunnel-through-iap
+gcloud compute ssh firms-ua-dev-train --zone europe-west1-b --tunnel-through-iap
+  sudo firms-ua-train-install ~/firms_ua-*.whl
+  GIT_SHA=<commit> nohup firms-ua backtest --snapshot <id> > backtest.log 2>&1 &
+gcloud compute instances stop firms-ua-dev-train --zone europe-west1-b   # when done: Spot is roughly 0.3 USD/h while running
+```
+
+A Spot preemption stops the VM (disk kept); start it again and rerun.

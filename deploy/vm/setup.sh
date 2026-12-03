@@ -11,6 +11,12 @@
 #   /etc/firms-ua/env              pipeline settings for the Dagster services (identifiers only; the MAP_KEY stays in Secret Manager)
 #   /var/lib/firms-ua/dagster      DAGSTER_HOME: dagster.yaml and the SQLite metadata (runs, events, schedule state)
 #   dagster-webserver / dagster-daemon   systemd services; the UI listens on 127.0.0.1:3000 only (reach it through an IAP tunnel)
+#   /opt/mlflow/venv               MLflow tracking server in its own environment (pinned, independent of the pipeline)
+#   /var/lib/firms-ua/mlflow       its SQLite store (runs, params, metrics, model registry)
+#   mlflow-server                  systemd service on port 5000 (all interfaces; the firewall admits only the IAP range and
+#                                  the training VM). Artifacts are proxied to gs://<project>-<env>-artifacts/mlflow, so
+#                                  clients need no bucket access.
+#   mlflow-backup.timer            daily copy of the SQLite store to gs://<project>-<env>-artifacts/mlflow-backup/
 set -euo pipefail
 
 if [ "$#" -ne 7 ]; then
@@ -20,6 +26,10 @@ fi
 wheel=$1 storage_root=$2 gcp_project=$3 map_key_secret=$4 silver_service_account=$5 gold_service_account=$6 git_sha=$7
 venv=/opt/firms-ua/venv
 dagster_home=/var/lib/firms-ua/dagster
+mlflow_venv=/opt/mlflow/venv
+mlflow_home=/var/lib/firms-ua/mlflow
+mlflow_version=3.18.0
+artifacts_bucket=${storage_root#gs://}-artifacts
 module=firms_ua.orchestration.definitions
 
 if [ ! -x /usr/local/sbin/firms-ua-install ]; then
@@ -81,13 +91,76 @@ UNIT
 write_unit dagster-webserver "Dagster UI (firms-ua)" "$venv/bin/dagster-webserver --host 127.0.0.1 --port 3000 -m $module"
 write_unit dagster-daemon "Dagster daemon: schedules, run queue, backfills (firms-ua)" "$venv/bin/dagster-daemon run -m $module"
 
+# MLflow tracking server: its own pinned environment, one worker (the VM has 4 GB).
+export UV_PYTHON_INSTALL_DIR=/opt/uv-python
+if [ ! -x "$mlflow_venv/bin/python" ]; then
+  uv venv --python 3.14 "$mlflow_venv"
+fi
+uv pip install --quiet --python "$mlflow_venv/bin/python" "mlflow==$mlflow_version" google-cloud-storage
+chmod -R a+rX /opt/mlflow
+install -d -o firms-ua -g firms-ua -m 750 "$mlflow_home"
+cat >/etc/systemd/system/mlflow-server.service <<UNIT
+[Unit]
+Description=MLflow tracking server (firms-ua)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=firms-ua
+WorkingDirectory=$mlflow_home
+ExecStart=$mlflow_venv/bin/mlflow server --host 0.0.0.0 --port 5000 --workers 1 \
+  --backend-store-uri sqlite:///$mlflow_home/mlflow.db \
+  --serve-artifacts --artifacts-destination gs://$artifacts_bucket/mlflow
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+# Daily backup: SQLite's online backup API (consistent while the server writes), then upload under a dated name.
+cat >/usr/local/sbin/mlflow-backup <<SCRIPT
+#!$mlflow_venv/bin/python
+import datetime, sqlite3
+from google.cloud import storage
+src, dst = sqlite3.connect("$mlflow_home/mlflow.db"), sqlite3.connect("$mlflow_home/backup.db")
+src.backup(dst)
+dst.close(); src.close()
+name = f"mlflow-backup/mlflow-{datetime.datetime.now(datetime.UTC):%Y%m%d}.db"
+storage.Client().bucket("$artifacts_bucket").blob(name).upload_from_filename("$mlflow_home/backup.db")
+print("uploaded", name)
+SCRIPT
+chmod 755 /usr/local/sbin/mlflow-backup
+cat >/etc/systemd/system/mlflow-backup.service <<UNIT
+[Unit]
+Description=Copy the MLflow SQLite store to the artifacts bucket (firms-ua)
+
+[Service]
+Type=oneshot
+User=firms-ua
+ExecStart=/usr/local/sbin/mlflow-backup
+UNIT
+cat >/etc/systemd/system/mlflow-backup.timer <<UNIT
+[Unit]
+Description=Daily MLflow store backup (firms-ua)
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+
 systemctl daemon-reload
-systemctl enable dagster-webserver dagster-daemon
+systemctl enable dagster-webserver dagster-daemon mlflow-server
+systemctl enable --now mlflow-backup.timer
+systemctl restart mlflow-server
 # Load the new code. Runs in progress are interrupted; launch them again (days already fetched are skipped).
 systemctl restart dagster-webserver dagster-daemon
 sleep 5
-systemctl is-active --quiet dagster-webserver dagster-daemon || {
-  journalctl -u dagster-webserver -u dagster-daemon -n 50 --no-pager >&2
+systemctl is-active --quiet dagster-webserver dagster-daemon mlflow-server || {
+  journalctl -u dagster-webserver -u dagster-daemon -u mlflow-server -n 50 --no-pager >&2
   exit 1
 }
-echo "installed $(basename "$wheel"); dagster-webserver and dagster-daemon are running"
+echo "installed $(basename "$wheel"); dagster-webserver, dagster-daemon and mlflow-server are running"
