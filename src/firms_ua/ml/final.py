@@ -104,12 +104,13 @@ def fit_bundle(
 
 def score(bundle: ForecastModel, holdout: pl.DataFrame) -> tuple[dict[str, float], np.ndarray, np.ndarray]:
     """
-    Return the hold-out metrics of a bundle, with the outcomes and probabilities they came from.
+    Return the hold-out metrics of a bundle (ranking on raw scores), with the outcomes and probabilities.
     """
     rows = select_target(holdout, bundle.target)
     y = rows[bundle.target].cast(pl.Int8).to_numpy()
-    p = bundle.predict(rows)
-    return metrics.evaluate(rows["forecast_date"].to_numpy(), y, p), y, p
+    scores = bundle.model.predict(rows)
+    p = bundle.calibrator.apply(scores)
+    return metrics.evaluate(rows["forecast_date"].to_numpy(), y, p, scores=scores), y, p
 
 
 def run_final(store: Storage, spec: FinalSpec) -> pl.DataFrame:

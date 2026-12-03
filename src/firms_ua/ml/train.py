@@ -46,7 +46,7 @@ def score_fold(
     """
     Fit `name` on the target's training subsample and measure it on the full validation rows.
 
-    Metrics use the probabilities calibrated by monthly cross-fitting; `pr_auc_raw` is the PR-AUC of the raw scores.
+    Ranking metrics use the raw scores, probability metrics the probabilities calibrated by monthly cross-fitting.
     """
     model = build(name, **params)
     model.fit(select_target(train, target, sample), target)
@@ -55,9 +55,7 @@ def score_fold(
     y = rows[target].cast(pl.Int8).to_numpy()
     months = rows["forecast_date"].dt.strftime("%Y-%m").to_numpy()
     calibrated = calibrate.cross_fit(scores, y, months)
-    values = metrics.evaluate(rows["forecast_date"].to_numpy(), y, calibrated)
-    values["pr_auc_raw"] = metrics.evaluate(rows["forecast_date"].to_numpy(), y, scores)["pr_auc"]
-    return values
+    return metrics.evaluate(rows["forecast_date"].to_numpy(), y, calibrated, scores=scores)
 
 
 def spec_params(spec: Backtest) -> dict[str, Any]:

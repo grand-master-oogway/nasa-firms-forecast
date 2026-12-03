@@ -7,6 +7,11 @@ Metrics for rare-event daily forecasts (base rate about 0.4%): ranking, probabil
 | `brier`, `log_loss` | quality of the calibrated probabilities the map colours |
 | `precision_top1pct` | of the top 1% of cells each day (172 of 17,210), the share that had the event; mean over days |
 | `roc_auc` | for comparability only (flattered by the many easy negatives) |
+
+Ranking metrics (`pr_auc`, `roc_auc`, `precision_top1pct`) are computed on the model's raw scores, probability metrics
+(`brier`, `log_loss`, `mean_p`) on the calibrated probabilities. Calibration is fitted per month (cross-fitting), so
+pooling calibrated values of different months would mix several monotone maps and distort the ranking: on the last
+fold of snapshot 20261202-a9606692 it took persistence's ROC-AUC from 0.579 to 0.508.
 """
 
 import math
@@ -34,20 +39,27 @@ def precision_at_top(days: np.ndarray, y: np.ndarray, p: np.ndarray, share: floa
     return per_day.select(pl.col("y").mean().cast(pl.Float64)).item() if per_day.height else math.nan
 
 
-def evaluate(days: np.ndarray, y: np.ndarray, p: np.ndarray) -> dict[str, float]:
+def evaluate(days: np.ndarray, y: np.ndarray, p: np.ndarray, scores: np.ndarray | None = None) -> dict[str, float]:
     """
-    Return every metric for calibrated probabilities `p` of binary outcomes `y` (one value per row; `days` per row).
+    Return every metric of binary outcomes `y` (one value per row; `days` per row).
+
+    Args:
+        days: Forecast date of each row (for the per-day top 1%).
+        y: Outcomes, 0 or 1.
+        p: Calibrated probabilities (probability metrics).
+        scores: Raw model scores for the ranking metrics; default `p`.
     """
     y = y.astype(np.int8)
+    rank = p if scores is None else scores
     n_pos = int(y.sum())
     both = 0 < n_pos < y.size
     q = np.clip(p, _EPS, 1 - _EPS)
     return {
-        "pr_auc": float(average_precision_score(y, p)) if both else math.nan,
-        "roc_auc": float(roc_auc_score(y, p)) if both else math.nan,
+        "pr_auc": float(average_precision_score(y, rank)) if both else math.nan,
+        "roc_auc": float(roc_auc_score(y, rank)) if both else math.nan,
         "brier": float(brier_score_loss(y, q)),
         "log_loss": float(log_loss(y, q, labels=[0, 1])),
-        "precision_top1pct": precision_at_top(days, y, p),
+        "precision_top1pct": precision_at_top(days, y, rank),
         "base_rate": float(y.mean()) if y.size else math.nan,
         "mean_p": float(p.mean()) if p.size else math.nan,
         "n_rows": float(y.size),
