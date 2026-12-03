@@ -22,20 +22,22 @@ from gold.gold_factory import CENTER, availability, cell_days, grid_frame, input
 SNAP = "20240531-test"
 
 
-def write_snapshot(root: Path) -> LocalStorage:
+def write_snapshot(
+    root: Path, first_forecast: date = date(2024, 1, 1), last_forecast: date = date(2024, 5, 31), snap: str = SNAP
+) -> LocalStorage:
     """
-    Seven cells, one year of history, detections on about 15% of cell-days; forecasts 2024-01..2024-05.
+    Seven cells, a year of history, detections on about 15% of cell-days; forecasts `[first_forecast, last_forecast]`.
     """
     cells = [CENTER, *sorted(h3.grid_ring(CENTER, 1))]
     rng = np.random.default_rng(5)
-    first, last = date(2023, 1, 1), date(2024, 6, 10)
+    first, last = first_forecast - timedelta(days=366), last_forecast + timedelta(days=10)
     days = [first + timedelta(days=i) for i in range((last - first).days + 1)]
     counts = {(c, d): int(rng.integers(1, 4)) for c in cells for d in days if rng.random() < 0.15}
     data = inputs(grid_frame(cells), cell_days(counts), availability(first, last))
     store = LocalStorage(root / "gold")
-    for month_first, month_last in snapshot.months(date(2024, 1, 1), date(2024, 5, 31)):
+    for month_first, month_last in snapshot.months(first_forecast, last_forecast):
         rows = panel.build_panel(data, month_first, month_last)
-        Features.write(snapshot.with_partitions(rows, SNAP), store, datetime(2026, 1, 1, tzinfo=UTC))
+        Features.write(snapshot.with_partitions(rows, snap), store, datetime(2026, 1, 1, tzinfo=UTC))
     return store
 
 
