@@ -19,6 +19,17 @@ dependencies = [
     "dagster-webserver==1.13.29",
 ]
 
+[project.optional-dependencies]
+# Training and evaluation (laptop, training VM): `pip install -e .[ml]`. The Dagster VM does not need it.
+ml = [
+    "scikit-learn>=1.9",
+    "lightgbm>=4.7",
+    "mlflow>=3.18",
+    "optuna>=5.1",
+    "shap>=0.54",
+    "matplotlib>=3.10",
+]
+
 [project.scripts]
 firms-ua = "firms_ua.cli.main:main"
 
