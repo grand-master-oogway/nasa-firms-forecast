@@ -171,3 +171,21 @@ module "deploy_access" {
 
   depends_on = [google_project_service.apis]
 }
+
+# Spot training VM, created stopped; start it for experiments (see infra/README.md).
+module "train_vm" {
+  source = "../../modules/train_vm"
+
+  project_id            = var.project_id
+  env                   = local.env
+  zone                  = "${var.region}-b"
+  subnetwork_self_link  = module.network.subnetwork_self_link
+  service_account_email = module.iam.service_account_emails["training"]
+  labels                = local.labels
+
+  startup_script = replace(templatefile("${path.module}/train_startup.sh.tftpl", {
+    storage_root = "gs://${var.project_name}-${local.env}"
+    project_id   = var.project_id
+    mlflow_uri   = "http://${module.vm.internal_ip}:5000"
+  }), "\r", "")
+}

@@ -35,7 +35,7 @@ resource "google_compute_router_nat" "nat" {
   }
 }
 
-# Only the IAP range may reach SSH and the Dagster UI port; there is no public ingress.
+# Only the IAP range may reach SSH, the Dagster UI and the MLflow server; there is no public ingress.
 resource "google_compute_firewall" "iap" {
   name      = "${var.project_name}-${var.env}-allow-iap"
   project   = var.project_id
@@ -48,6 +48,23 @@ resource "google_compute_firewall" "iap" {
 
   allow {
     protocol = "tcp"
-    ports    = ["22", "3000"]
+    ports    = ["22", "3000", "5000"]
+  }
+}
+
+# The training VM logs runs to the MLflow server on the Dagster VM over the internal network.
+resource "google_compute_firewall" "mlflow_from_training" {
+  name      = "${var.project_name}-${var.env}-allow-mlflow-from-training"
+  project   = var.project_id
+  network   = google_compute_network.vpc.name
+  direction = "INGRESS"
+  priority  = 1000
+
+  source_tags = ["firms-training"]
+  target_tags = ["mlflow-server"]
+
+  allow {
+    protocol = "tcp"
+    ports    = ["5000"]
   }
 }

@@ -33,3 +33,12 @@ output "github_variables" {
     TF_STATE_BUCKET        = var.state_bucket
   }
 }
+
+output "train_vm" {
+  value = { name = module.train_vm.instance_name, zone = module.train_vm.zone }
+}
+
+output "mlflow_tracking_uri" {
+  description = "From the training VM; from the laptop, tunnel port 5000 through IAP and use http://localhost:5000."
+  value       = "http://${module.vm.internal_ip}:5000"
+}

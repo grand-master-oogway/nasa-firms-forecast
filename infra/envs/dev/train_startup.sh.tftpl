@@ -1,0 +1,45 @@
+#!/bin/bash
+# Training VM startup script (rendered by Terraform, runs at every boot, safe to repeat).
+#
+#   /opt/firms-ua/venv                          Python 3.14 environment (uv)
+#   /usr/local/sbin/firms-ua-train-install <wheel>   installs a built package with the ml extra into it
+#   /usr/local/bin/firms-ua <command>           runs the CLI with the storage and MLflow settings, e.g. `firms-ua backtest ...`
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+export UV_PYTHON_INSTALL_DIR=/opt/uv-python
+
+if ! command -v uv >/dev/null 2>&1; then
+  apt-get update -y
+  apt-get install -y curl ca-certificates git
+  curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 INSTALLER_NO_MODIFY_PATH=1 sh
+fi
+
+mkdir -p /opt/firms-ua
+if [ ! -x /opt/firms-ua/venv/bin/python ]; then
+  uv venv --python 3.14 /opt/firms-ua/venv
+fi
+chmod -R a+rX /opt/firms-ua /opt/uv-python
+
+cat >/usr/local/sbin/firms-ua-train-install <<'SCRIPT'
+#!/bin/bash
+# Install a built wheel with the ml extra: sudo firms-ua-train-install ~/firms_ua-0.1.0-py3-none-any.whl
+set -euo pipefail
+export UV_PYTHON_INSTALL_DIR=/opt/uv-python
+uv pip install --python /opt/firms-ua/venv/bin/python --reinstall-package firms-ua "$1[ml]"
+chmod -R a+rX /opt/firms-ua
+/opt/firms-ua/venv/bin/firms-ua --help >/dev/null
+echo "installed $(basename "$1") with the ml extra"
+SCRIPT
+chmod 755 /usr/local/sbin/firms-ua-train-install
+
+cat >/usr/local/bin/firms-ua <<'SCRIPT'
+#!/bin/bash
+# Run the pipeline CLI as the training account (reads gold), logging to the MLflow server on the Dagster VM.
+# Set GIT_SHA to the commit of the installed wheel so runs record it.
+set -euo pipefail
+export FIRMS_STORAGE_ROOT=${storage_root}
+export FIRMS_GCP_PROJECT=${project_id}
+export MLFLOW_TRACKING_URI=$${MLFLOW_TRACKING_URI:-${mlflow_uri}}
+exec /opt/firms-ua/venv/bin/firms-ua "$@"
+SCRIPT
+chmod 755 /usr/local/bin/firms-ua

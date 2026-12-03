@@ -133,3 +133,30 @@ resource "google_storage_bucket_iam_member" "analyst_read" {
   role   = "roles/storage.objectViewer"
   member = each.value[0]
 }
+
+# The MLflow tracking server runs on the Dagster VM (as the ingestion account) and proxies artifacts: it reads and
+# writes objects under `mlflow/` and adds dated store backups under `mlflow-backup/`. Listing is checked against the
+# bucket, so the bucket itself is in the condition (list only; object access stays limited to the prefix).
+resource "google_storage_bucket_iam_member" "ingestion_mlflow_artifacts" {
+  bucket = var.buckets["artifacts"]
+  role   = "roles/storage.objectAdmin"
+  member = google_service_account.component["ingestion"].member
+
+  condition {
+    title       = "mlflow-artifacts"
+    description = "MLflow server: artifacts under mlflow/ only."
+    expression  = "resource.type == \"storage.googleapis.com/Bucket\" || resource.name.startsWith(\"projects/_/buckets/${var.buckets["artifacts"]}/objects/mlflow/\")"
+  }
+}
+
+resource "google_storage_bucket_iam_member" "ingestion_mlflow_backup" {
+  bucket = var.buckets["artifacts"]
+  role   = "roles/storage.objectCreator"
+  member = google_service_account.component["ingestion"].member
+
+  condition {
+    title       = "mlflow-backup"
+    description = "MLflow store backups: create only, under mlflow-backup/."
+    expression  = "resource.name.startsWith(\"projects/_/buckets/${var.buckets["artifacts"]}/objects/mlflow-backup/\")"
+  }
+}
