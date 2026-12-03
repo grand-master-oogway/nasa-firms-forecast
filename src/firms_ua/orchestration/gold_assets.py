@@ -5,6 +5,7 @@ Gold assets: silver -> the H3 r6 grid, satellite coverage and cell-day counts pe
 - `gold_satellite_day_coverage`, `gold_cell_day`: one Kyiv day per partition. Kyiv day D spans UTC days D-1 (night pass
   after 21:00/22:00 UTC) and D, so each partition reads both silver partitions. A Kyiv day's partition exists only once
   the day has ended, and silver must hold both UTC days, so an incomplete day is never written.
+- `gold_norm` (unpartitioned, manual): the pre-war norm, one partition per method version; built once per version.
 - `gold_features` (unpartitioned, manual): an immutable snapshot of the panel, written under a new `snapshot=<id>/`.
 
 All act as the `gold` service account when `FIRMS_GOLD_SERVICE_ACCOUNT` is set (silver and raw read, gold write).
@@ -22,10 +23,10 @@ import polars as pl
 
 from firms_ua.common.settings import Settings
 from firms_ua.common.sources import HISTORY_START, default_catalog
-from firms_ua.datacatalog.gold import CellDay, Features, GridCells, SatelliteDayCoverage
+from firms_ua.datacatalog.gold import CellDay, Features, GridCells, Norm, SatelliteDayCoverage
 from firms_ua.datacatalog.silver import FirmsSilver
 from firms_ua.datacatalog_core.parquet_table import ParquetTable
-from firms_ua.gold import cell_day, coverage, panel, snapshot
+from firms_ua.gold import cell_day, coverage, norm, panel, snapshot
 from firms_ua.gold.grid import boundary_version, build_grid
 from firms_ua.gold.land import default_land
 from firms_ua.ingestion.log import covered_days, read_log
@@ -59,6 +60,7 @@ _SILVER_BY_KYIV_DAY: Final = dg.AssetDep(
 )
 DAY_CHECKS: Final = ("silver_complete", "unique_keys", "reconciliation", "cells_in_grid")
 SNAPSHOT_CHECKS: Final = ("panel_complete", "no_leakage")
+NORM_CHECKS: Final = ("norm_valid",)
 
 
 class Stores:
@@ -276,6 +278,86 @@ def _outside_grid(frame: pl.DataFrame, grid: frozenset[int]) -> list[str]:
     return [f"{len(outside)} cells outside the grid, e.g. {outside[:3]}"] if outside else []
 
 
+def _current_grid(stores: Stores) -> tuple[pl.DataFrame, str]:
+    """
+    Return the grid of the current boundary version and the version.
+
+    Raises:
+        dg.Failure: If that grid was never built.
+    """
+    version = boundary_version(default_border(), default_land(), stores.settings.border_buffer_km)
+    if not GridCells.part_files(stores.gold, {"boundary_version": version}):
+        msg = f"no gold grid for boundary version {version}: materialize gold_grid_cells first"
+        raise dg.Failure(msg)
+    return GridCells.scan_dataset(stores.gold).filter(pl.col("boundary_version") == version).collect(), version
+
+
+class NormConfig(dg.Config):
+    """
+    Run options for `gold_norm`.
+    """
+
+    # Rebuild even if the method version's partition exists (after a base-table fix in the norm period).
+    force: bool = False
+
+
+@dg.asset(
+    deps=[gold_grid_cells, gold_cell_day, gold_satellite_day_coverage],
+    group_name=_GROUP,
+    kinds={"python", "parquet"},
+    check_specs=[dg.AssetCheckSpec(name, asset="gold_norm", blocking=True) for name in NORM_CHECKS],
+    description="Pre-war norm (2018-01-01..2022-02-23): detections per observed day per satellite, cell and week of the year.",
+)
+def gold_norm(context: dg.AssetExecutionContext, pipeline: FirmsPipeline, config: NormConfig) -> dg.MaterializeResult:
+    """
+    Build, check and write the norm of `norm.DEFAULT_METHOD`, unless its partition already exists.
+    """
+    stores = Stores(pipeline)
+    method = norm.DEFAULT_METHOD
+    partition = {"method_version": method.version}
+    if Norm.part_files(stores.gold, partition) and not config.force:
+        context.log.info(f"norm {method.version} already exists")
+        return dg.MaterializeResult(
+            metadata={"method_version": method.version, "reused": True},
+            check_results=[dg.AssetCheckResult(check_name=n, passed=True) for n in NORM_CHECKS],
+        )
+    grid, _ = _current_grid(stores)
+    in_period = pl.col("acq_date_kyiv").is_between(method.first, method.last)
+    coverage_rows = SatelliteDayCoverage.scan_dataset(stores.gold).filter(in_period).collect()
+    panel.require_contiguous(coverage.daily_availability(coverage_rows), method.first, method.last)
+    counts = (
+        CellDay.scan_dataset(stores.gold)
+        .filter(in_period)
+        .select("h3_r6", "acq_date_kyiv", "n_static", "n_snpp", "n_noaa20", "n_noaa21")
+        .collect()
+    )
+    frame = norm.build_norm(coverage_rows, counts, grid, method)
+    problems = norm.check_norm(frame, grid)
+    checks = [
+        dg.AssetCheckResult(
+            check_name="norm_valid", passed=not problems, severity=dg.AssetCheckSeverity.ERROR, metadata={"details": "; ".join(problems)}
+        )
+    ]
+    if problems:
+        msg = f"norm {method.version} failed its checks and was not written"
+        raise dg.Failure(msg, metadata={"details": "; ".join(problems)})
+    rows = frame.with_columns(pl.lit(context.run.run_id).alias("run_id"), pl.lit(method.version).alias("method_version"))
+    Norm.replace_partition(rows, stores.gold, datetime.now(UTC), partition)
+    target = frame.join(grid.filter(pl.col("is_target")).select("h3_r6"), on="h3_r6", how="semi")
+    return dg.MaterializeResult(
+        metadata={
+            "method_version": method.version,
+            "rows": frame.height,
+            "mean_lambda_target": target.select(pl.col("lambda_shrunk").mean().cast(pl.Float64)).item(),
+            "max_lambda": frame.select(pl.col("lambda_shrunk").max().cast(pl.Float64)).item(),
+            "static_cells": frame.filter(pl.col("static_cell")).select(pl.col("h3_r6").n_unique()).item(),
+            "dispersion_static": frame.filter(pl.col("static_cell")).select(pl.col("dispersion").first().cast(pl.Float64)).item(),
+            "dispersion_other": frame.filter(~pl.col("static_cell")).select(pl.col("dispersion").first().cast(pl.Float64)).item(),
+        },
+        check_results=checks,
+    )
+
+
 class SnapshotConfig(dg.Config):
     """
     Run options for `gold_features`.
@@ -288,11 +370,11 @@ class SnapshotConfig(dg.Config):
 
 
 @dg.asset(
-    deps=[gold_grid_cells, gold_cell_day, gold_satellite_day_coverage],
+    deps=[gold_grid_cells, gold_cell_day, gold_satellite_day_coverage, gold_norm],
     group_name=_GROUP,
     kinds={"python", "parquet"},
     check_specs=[dg.AssetCheckSpec(name, asset="gold_features", blocking=True) for name in SNAPSHOT_CHECKS],
-    description="Immutable panel snapshot: target cell x forecast date, features up to D-1, y_bin / y_count for h = 1..5.",
+    description="Immutable panel snapshot: target cell x forecast date, features up to D-1, y_bin / y_count / y_excess for h = 1..5.",
 )
 def gold_features(context: dg.AssetExecutionContext, pipeline: FirmsPipeline, config: SnapshotConfig) -> dg.MaterializeResult:
     """
@@ -304,17 +386,21 @@ def gold_features(context: dg.AssetExecutionContext, pipeline: FirmsPipeline, co
     stores = Stores(pipeline)
     settings = stores.settings
     catalog = default_catalog(settings.snpp_last_day)
-    admin, land = default_border(), default_land()
-    version = boundary_version(admin, land, settings.border_buffer_km)
-    if not GridCells.part_files(stores.gold, {"boundary_version": version}):
-        msg = f"no gold grid for boundary version {version}: materialize gold_grid_cells first"
+    grid, version = _current_grid(stores)
+    method = norm.DEFAULT_METHOD
+    if not Norm.part_files(stores.gold, {"method_version": method.version}):
+        msg = f"no gold norm {method.version}: materialize gold_norm first"
         raise dg.Failure(msg)
-    grid = GridCells.scan_dataset(stores.gold).filter(pl.col("boundary_version") == version).collect()
+    norm_rows = Norm.scan_dataset(stores.gold).filter(pl.col("method_version") == method.version).collect()
     coverage_all = SatelliteDayCoverage.scan_dataset(stores.gold).collect()
     availability = coverage.daily_availability(coverage_all)
 
     first = date.fromisoformat(config.first_forecast_date) if config.first_forecast_date else panel.FIRST_FORECAST_DATE
-    last_complete = date.fromisoformat(config.last_complete_day) if config.last_complete_day else availability["acq_date_kyiv"].max()
+    latest = availability["acq_date_kyiv"].max()
+    if not isinstance(latest, date):
+        msg = "no gold coverage: build gold_satellite_day_coverage first"
+        raise dg.Failure(msg)
+    last_complete = date.fromisoformat(config.last_complete_day) if config.last_complete_day else latest
     history_start = first - timedelta(days=panel.LOOKBACK_DAYS + 1)
     panel.require_contiguous(availability, history_start, last_complete)
     availability = availability.filter(pl.col("acq_date_kyiv") <= last_complete)
@@ -329,8 +415,11 @@ def gold_features(context: dg.AssetExecutionContext, pipeline: FirmsPipeline, co
         SatelliteDayCoverage.table_name(): snapshot.content_hash(
             coverage_rows, key=["acq_date_kyiv", "satellite"], exclude=SatelliteDayCoverage.columns_with_metadata("lineage")
         ),
+        Norm.table_name(): snapshot.content_hash(
+            norm_rows, key=["satellite", "h3_r6", "week_of_year"], exclude=Norm.columns_with_metadata("lineage")
+        ),
     }
-    cfg = snapshot.panel_config(sorted(catalog), version, settings.border_buffer_km)
+    cfg = snapshot.panel_config(sorted(catalog), version, settings.border_buffer_km, method.version)
     code = snapshot.code_version()
     snap = snapshot.snapshot_id(cfg, input_hashes, code, last_complete)
     manifest_key = f"{Features.dataset_prefix()}/snapshot={snap}/{snapshot.MANIFEST_NAME}"
@@ -341,7 +430,9 @@ def gold_features(context: dg.AssetExecutionContext, pipeline: FirmsPipeline, co
             check_results=[dg.AssetCheckResult(check_name=n, passed=True) for n in SNAPSHOT_CHECKS],
         )
 
-    inputs = panel.PanelInputs(grid=grid, cell_day=cell_day, availability=availability, catalog=catalog)
+    inputs = panel.PanelInputs(
+        grid=grid, cell_day=cell_day, availability=availability, coverage=coverage_rows, norm=norm_rows, catalog=catalog
+    )
     missing = set(availability.filter(pl.col("is_missing"))["acq_date_kyiv"].to_list())
     n_targets = int(grid["is_target"].sum())
     requested_at = datetime.combine(last_complete, time(), UTC)

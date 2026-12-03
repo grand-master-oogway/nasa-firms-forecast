@@ -8,3 +8,4 @@ returning the number of failures (exit code 1 if non-zero).
 - `smoke.py`: `smoke`.
 - `bigquery.py`: `bq-schemas`, writes the BigQuery external-table specs Terraform reads (`infra/modules/bigquery/schemas/`).
 - `profile.py`: `profile-bronze [--start YYYY-MM-DD] [--end YYYY-MM-DD]`, read-only bronze statistics as JSON (see `ops/bronze_profile.py`).
+- `norm.py`: `norm-check [--shrink K ...] [--out CSV]`, read-only leave-one-year-out check of the pre-war norm variants (see `gold/norm_check.py`, `docs/norm.md`).

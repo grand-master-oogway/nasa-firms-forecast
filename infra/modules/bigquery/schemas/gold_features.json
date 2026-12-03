@@ -1,8 +1,8 @@
 {
   "layer": "gold",
   "table": "features",
-  "version": 1,
-  "path": "features/v1",
+  "version": 2,
+  "path": "features/v2",
   "hive_keys": "{snapshot:STRING}/{forecast_month:STRING}",
   "description": "One row per target cell and forecast date D: features from data up to the end of D-1, targets for days D-1+h. Null features mean the day(s) they read had no data; null targets mean the target day is missing or not yet complete.",
   "schema": [
@@ -259,6 +259,60 @@
       "description": "cos(2 pi day-of-year / 365.25) of D"
     },
     {
+      "name": "lambda_norm_h1",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Norm detections on D: sum over the satellites scheduled that day"
+    },
+    {
+      "name": "lambda_norm_h2",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Norm detections on D+1: sum over the satellites scheduled that day"
+    },
+    {
+      "name": "lambda_norm_h3",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Norm detections on D+2: sum over the satellites scheduled that day"
+    },
+    {
+      "name": "lambda_norm_h4",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Norm detections on D+3: sum over the satellites scheduled that day"
+    },
+    {
+      "name": "lambda_norm_h5",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Norm detections on D+4: sum over the satellites scheduled that day"
+    },
+    {
+      "name": "excess_ratio_sum7",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "log((detections + 1) / (norm + 1)) over D-7..D-1 (days with data)"
+    },
+    {
+      "name": "excess_ratio_sum28",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "log((detections + 1) / (norm + 1)) over D-28..D-1 (days with data)"
+    },
+    {
+      "name": "excess_days28",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Days above the norm's 95th percentile over D-28..D-1"
+    },
+    {
+      "name": "disk4_excess_sum7",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "disk_4 cell-days (self excluded) above the norm over D-7..D-1"
+    },
+    {
       "name": "y_bin_h1",
       "type": "BOOL",
       "mode": "NULLABLE",
@@ -317,6 +371,36 @@
       "type": "INT64",
       "mode": "NULLABLE",
       "description": "Detections on D+4"
+    },
+    {
+      "name": "y_excess_h1",
+      "type": "BOOL",
+      "mode": "NULLABLE",
+      "description": "Detections on D above the norm's 95th percentile (satellites with data that day; null like y_bin)"
+    },
+    {
+      "name": "y_excess_h2",
+      "type": "BOOL",
+      "mode": "NULLABLE",
+      "description": "Detections on D+1 above the norm's 95th percentile"
+    },
+    {
+      "name": "y_excess_h3",
+      "type": "BOOL",
+      "mode": "NULLABLE",
+      "description": "Detections on D+2 above the norm's 95th percentile"
+    },
+    {
+      "name": "y_excess_h4",
+      "type": "BOOL",
+      "mode": "NULLABLE",
+      "description": "Detections on D+3 above the norm's 95th percentile"
+    },
+    {
+      "name": "y_excess_h5",
+      "type": "BOOL",
+      "mode": "NULLABLE",
+      "description": "Detections on D+4 above the norm's 95th percentile"
     }
   ]
 }

@@ -20,6 +20,8 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - name: Install
-        run: pip install -e . pytest responses
+        run: pip install -e . pytest responses ty
+      - name: Type check
+        run: ty check --python "$(python -c 'import sys; print(sys.prefix)')"
       - name: Test
         run: pytest -q

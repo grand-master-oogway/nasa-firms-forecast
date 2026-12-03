@@ -86,8 +86,12 @@ for 2022). Window keys do not change (the grid stays anchored at 2022-02-24), so
   day is not logged ok is a `gap`; a day with every scheduled satellite in gap is missing (null in the panel).
 - `gold_cell_day` blocking checks: `silver_complete`, `unique_keys`, `reconciliation` (counts add up to the preferred
   silver rows of the Kyiv day), `cells_in_grid`.
+- `gold_norm` (in `firms_gold_snapshot_job`) builds the pre-war norm once per method version
+  (`norm/v1/method_version=<version>/`); a later run with the same version reuses it (`force: true` rebuilds). See
+  `docs/norm.md`.
 - `gold_features` is built by hand (`firms_gold_snapshot_job`, run config `first_forecast_date`, `last_complete_day`,
-  both optional). It writes `features/v1/snapshot=<id>/forecast_month=<YYYY-MM>/` and `manifest.json` last; the same
+  both optional). It reads the norm of `norm.DEFAULT_METHOD` and writes
+  `features/v2/snapshot=<id>/forecast_month=<YYYY-MM>/` and `manifest.json` last; the same
   inputs give the same id and an existing snapshot is reused, never rewritten. Each month is checked (complete grid,
   null targets only on missing or incomplete days) and probed for leakage before it is written.
 - On the VM the assets act as the `gold` service account: silver and raw read, gold create, delete only in the base

@@ -7,7 +7,7 @@ from typing import Final
 import dagster as dg
 
 from firms_ua.orchestration.assets import firms_bronze, firms_raw
-from firms_ua.orchestration.gold_assets import gold_cell_day, gold_features, gold_grid_cells, gold_satellite_day_coverage
+from firms_ua.orchestration.gold_assets import gold_cell_day, gold_features, gold_grid_cells, gold_norm, gold_satellite_day_coverage
 from firms_ua.orchestration.resources import FirmsPipeline
 from firms_ua.orchestration.schedules import (
     gold_automation,
@@ -30,6 +30,7 @@ defs: Final = dg.Definitions(
         gold_grid_cells,
         gold_satellite_day_coverage,
         gold_cell_day,
+        gold_norm,
         gold_features,
     ],
     jobs=[ingest_job, silver_job, gold_job, gold_snapshot_job],

@@ -3,6 +3,7 @@ The gold grid: every H3 r6 cell of Ukraine plus a buffer strip, its target flag 
 """
 
 import hashlib
+from collections.abc import Iterable
 from typing import Final
 
 import h3.api.basic_int as h3
@@ -33,8 +34,8 @@ def boundary_version(admin: Border, land: Border, buffer_km: float) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:12]
 
 
-def _sorted_cells(cells: object) -> list[int]:
-    return sorted(int(c) for c in cells)  # type: ignore[attr-defined]
+def _sorted_cells(cells: Iterable[int]) -> list[int]:
+    return sorted(int(c) for c in cells)
 
 
 def build_grid(admin: Border, land: Border, buffer_km: float) -> pl.DataFrame:

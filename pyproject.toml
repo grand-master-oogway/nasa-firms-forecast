@@ -23,7 +23,7 @@ dependencies = [
 firms-ua = "firms_ua.cli.main:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.7", "responses>=0.25", "pre-commit>=4"]
+dev = ["pytest>=8", "ruff>=0.7", "ty>=1.1", "responses>=0.25", "pre-commit>=4"]
 
 [build-system]
 requires = ["hatchling"]
@@ -59,3 +59,19 @@ filterwarnings = [
     # Raised inside Dagster's own pydantic compatibility layer, not by our code.
     "ignore:The `__fields__` attribute is deprecated:DeprecationWarning:dagster_shared",
 ]
+
+[tool.ty.environment]
+python-version = "3.14"
+extra-paths = ["tests"]
+
+[tool.ty.src]
+include = ["src", "tests"]
+
+# Pandera table models annotate columns with dtype instances (`pl.Enum(...)`, `pl.List(...)`) and nest a `Config`
+# class: valid for pandera, not type forms a checker understands.
+[[tool.ty.overrides]]
+include = ["src/firms_ua/datacatalog/**", "src/firms_ua/datacatalog_core/**", "tests/datacatalog/**", "tests/datacatalog_core/**"]
+
+[tool.ty.overrides.rules]
+invalid-type-form = "ignore"
+incompatible-attribute-override = "ignore"

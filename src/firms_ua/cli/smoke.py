@@ -16,7 +16,7 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
     """
     Run the checks, print one line per check and return the number of failed checks.
     """
-    checks = [tuple(item.split(":", 1)) for item in (args.check or DEFAULT_CHECKS)]
+    checks = [(layer, prefix) for layer, _, prefix in (item.partition(":") for item in (args.check or DEFAULT_CHECKS))]
     results = run_smoke(
         get_key=settings.get_map_key,
         get_availability=lambda key: fetch_availability(key, timeout=settings.request_timeout_s),

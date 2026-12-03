@@ -78,6 +78,6 @@ def test_smoke_without_key_skips_firms_call() -> None:
         raise ValueError("no key configured")
 
     called: list[str] = []
-    results = run_smoke(get_key=no_key, get_availability=lambda k: called.append(k) or b"", open_layer=lambda layer: None, checks=[])  # type: ignore[arg-type,return-value]
+    results = run_smoke(get_key=no_key, get_availability=lambda k: called.append(k) or b"", open_layer=lambda layer: None, checks=[])  # ty: ignore[invalid-argument-type]
     assert [(r.name, r.ok) for r in results] == [("map key", False)]
     assert called == []

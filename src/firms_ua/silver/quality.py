@@ -99,7 +99,7 @@ def preferred_share(df: pl.DataFrame) -> float | None:
     """
     Return the share of `is_preferred` rows, or None for an empty day.
     """
-    return float(df["is_preferred"].mean()) if df.height else None  # type: ignore[arg-type]
+    return df.select(pl.col("is_preferred").cast(pl.Float64).mean()).item() if df.height else None
 
 
 def preferred_jump(previous: float | None, current: float | None) -> list[str]:

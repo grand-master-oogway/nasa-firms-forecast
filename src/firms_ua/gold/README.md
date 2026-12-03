@@ -9,7 +9,9 @@ Dagster assets in `orchestration/gold_assets.py` read and write the tables defin
 | `grid.py` | `gold.grid_cells`: every r6 cell within the silver buffer (+ 5 km margin), target flag, `ring_1`, `ring_2`, `disk_4`; `to_r6` |
 | `coverage.py` | `gold.satellite_day_coverage`: scheduled satellites, ok / quiet / gap per Kyiv day; daily availability and missing days |
 | `cell_day.py` | `gold.cell_day`: preferred detections per cell and Kyiv day (static / other, per satellite, night, FRP) |
-| `panel.py` | `gold.features` rows: lags, rolling windows, neighbours, static sources, coverage, calendar; targets `y_bin`, `y_count` for h = 1..5 |
+| `norm.py` | `gold.norm`: pre-war detections per observed day per satellite, cell and week (pooled or median, shrunk to `disk_4`); cell class and cross-fitted negative-binomial dispersion; excess thresholds |
+| `norm_check.py` | leave-one-year-out check of the norm: observed vs expected excess by year, month and cell class (`firms-ua norm-check`) |
+| `panel.py` | `gold.features` rows: lags, rolling windows, neighbours, static sources, coverage, norm and excess, calendar; targets `y_bin`, `y_count`, `y_excess` for h = 1..5 |
 | `snapshot.py` | snapshot id, monthly checks, leakage probe, manifest |
 
 ## Rules the code keeps
@@ -24,4 +26,10 @@ Dagster assets in `orchestration/gold_assets.py` read and write the tables defin
 - A snapshot is never overwritten: same configuration, input content and code give the same id, anything else a new one.
   The id hashes the rows read (`content_hash`: sorted, lineage columns dropped), not file names, so rebuilding the grid
   or a base partition with the same data keeps it, and a rerun after a failure resumes the same snapshot.
-- Detections are thermal anomalies at pixel centers, not fires located exactly and not strikes.
+- The norm reads observed days only (status ok or quiet) of 2018-01-01..2022-02-23; gap days leave both the count and
+  the denominator. NOAA-21 copies NOAA-20. Excess compares the detections of the satellites with data that day with
+  the 95th percentile of a negative binomial with the sum of their norms as mean (dispersion per cell class);
+  `lambda_norm_h*` uses the scheduled satellites instead.
+  See `docs/norm.md`.
+- Detections are thermal anomalies at pixel centers, not fires located exactly and not strikes. "Excess" means more
+  thermal anomalies than the pre-war norm, nothing more.
