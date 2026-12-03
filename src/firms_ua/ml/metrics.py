@@ -1,0 +1,70 @@
+"""
+Metrics for rare-event daily forecasts (base rate about 0.4%): ranking, probability quality and a top-k view per day.
+
+| Metric | Why |
+|---|---|
+| `pr_auc` (average precision) | main ranking metric at a low base rate |
+| `brier`, `log_loss` | quality of the calibrated probabilities the map colours |
+| `precision_top1pct` | of the top 1% of cells each day (172 of 17,210), the share that had the event; mean over days |
+| `roc_auc` | for comparability only (flattered by the many easy negatives) |
+"""
+
+import math
+from typing import Final
+
+import numpy as np
+import polars as pl
+from sklearn.metrics import average_precision_score, brier_score_loss, log_loss, roc_auc_score
+
+TOP_SHARE: Final = 0.01
+_EPS: Final = 1e-7
+
+
+def precision_at_top(days: np.ndarray, y: np.ndarray, p: np.ndarray, share: float = TOP_SHARE) -> float:
+    """
+    Return the mean over days of the event share among each day's top `share` of rows by `p` (at least one row).
+    """
+    frame = pl.DataFrame({"day": days, "y": y.astype(np.float64), "p": p})
+    per_day = (
+        frame.with_columns(pl.col("p").rank("ordinal", descending=True).over("day").alias("_rank"), pl.len().over("day").alias("_n"))
+        .filter(pl.col("_rank") <= (pl.col("_n") * share).ceil().clip(lower_bound=1))
+        .group_by("day")
+        .agg(pl.col("y").mean())
+    )
+    return per_day.select(pl.col("y").mean().cast(pl.Float64)).item() if per_day.height else math.nan
+
+
+def evaluate(days: np.ndarray, y: np.ndarray, p: np.ndarray) -> dict[str, float]:
+    """
+    Return every metric for calibrated probabilities `p` of binary outcomes `y` (one value per row; `days` per row).
+    """
+    y = y.astype(np.int8)
+    n_pos = int(y.sum())
+    both = 0 < n_pos < y.size
+    q = np.clip(p, _EPS, 1 - _EPS)
+    return {
+        "pr_auc": float(average_precision_score(y, p)) if both else math.nan,
+        "roc_auc": float(roc_auc_score(y, p)) if both else math.nan,
+        "brier": float(brier_score_loss(y, q)),
+        "log_loss": float(log_loss(y, q, labels=[0, 1])),
+        "precision_top1pct": precision_at_top(days, y, p),
+        "base_rate": float(y.mean()) if y.size else math.nan,
+        "mean_p": float(p.mean()) if p.size else math.nan,
+        "n_rows": float(y.size),
+        "n_pos": float(n_pos),
+    }
+
+
+def reliability(y: np.ndarray, p: np.ndarray, bins: int = 10) -> pl.DataFrame:
+    """
+    Return the reliability table: rows split into `bins` quantile bins of `p`, mean predicted and observed per bin.
+    """
+    frame = pl.DataFrame({"y": y.astype(np.float64), "p": p})
+    edges = frame.select(pl.col("p").rank("ordinal").alias("_r"))["_r"].to_numpy()
+    bin_id = np.minimum((edges - 1) * bins // max(len(edges), 1), bins - 1)
+    return (
+        frame.with_columns(pl.Series("bin", bin_id))
+        .group_by("bin")
+        .agg(pl.len().alias("n"), pl.col("p").mean().alias("mean_p"), pl.col("y").mean().alias("observed"))
+        .sort("bin")
+    )
