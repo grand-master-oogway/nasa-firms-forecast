@@ -12,6 +12,10 @@ Training and evaluation of the daily forecast models on a `gold.features` snapsh
 | `metrics.py` | PR-AUC, Brier, log loss, ROC-AUC, precision in the top 1% per day, reliability table |
 | `tracking.py` | the only module that calls MLflow (`MLFLOW_TRACKING_URI`, standard tags and params) |
 | `train.py` | the backtest: every model x target x horizon x fold, parent run per (model, target) with fold runs |
+| `tune.py` | Optuna (seeded TPE) search of LightGBM parameters on the last 2 folds, one nested run per trial |
+| `final.py` | final fit per target: train to the last cut-off, calibrate on the window to `DEV_LAST`, score the hold-out once against the baselines, register `firms_<kind>_h<h>`; `champion` only with `--promote` and if the rule passes |
+| `bundle.py` | `ForecastModel` (model + calibrator + features + snapshot), what is registered and served |
+| `report.py` | markdown tables for `docs/results/` from a backtest CSV (mean over folds, lift over the best baseline) |
 
 Rules the code keeps:
 
@@ -20,4 +24,7 @@ Rules the code keeps:
 - Rows with a null target are dropped, never filled.
 - Training keeps all positives and 5% of negatives (`Subsample`); scores are calibrated on full, unsampled rows before
   any probability metric is computed.
-- Run with `firms-ua backtest --snapshot <id>`; the tracking server comes from `MLFLOW_TRACKING_URI`.
+- Order of work (Stage 3): `backtest` (all models, 8 folds) → `tune` → `backtest` again with the tuned LightGBM →
+  `final --params best_params.json --promote`. The tracking server comes from `MLFLOW_TRACKING_URI`.
+- Promotion rule: hold-out PR-AUC above every baseline and a Brier score not above the best baseline's; the verdict is
+  logged with the run (`promotion.json`). The daily forecast serves whatever holds the `champion` alias.
