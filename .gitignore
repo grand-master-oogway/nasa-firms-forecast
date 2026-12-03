@@ -16,3 +16,4 @@ mlflow.db
 *.tfvars
 .dagster/
 venv/
+pilot_profile.json
