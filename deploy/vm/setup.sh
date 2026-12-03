@@ -1,10 +1,11 @@
 #!/bin/bash
 # Install a built wheel on the Dagster VM and (re)configure Dagster. Run by the deploy workflow as root; safe to repeat.
 #
-#   sudo bash setup.sh <wheel> <storage_root> <gcp_project> <map_key_secret> <silver_service_account> <gold_service_account> <git_sha>
+#   sudo bash setup.sh <wheel> <storage_root> <gcp_project> <map_key_secret> <silver_service_account> <gold_service_account> <serving_service_account> <git_sha>
 #
-# The silver and gold assets impersonate their service accounts (the VM's own account cannot read bronze or write the
-# later layers). <git_sha> is recorded in gold snapshot ids (GIT_SHA).
+# The silver, gold and serving assets impersonate their service accounts (the VM's own account cannot read bronze or
+# write the later layers). <git_sha> is recorded in gold snapshot ids (GIT_SHA). The package is installed with the
+# `serve` extra (scikit-learn, LightGBM, MLflow client) so the forecast step can load the champion models.
 #
 # Needs the base set up by the VM startup script (uv, /opt/firms-ua/venv, /usr/local/sbin/firms-ua-install).
 # Writes:
@@ -19,11 +20,11 @@
 #   mlflow-backup.timer            daily copy of the SQLite store to gs://<project>-<env>-artifacts/mlflow-backup/
 set -euo pipefail
 
-if [ "$#" -ne 7 ]; then
-  echo "usage: setup.sh <wheel> <storage_root> <gcp_project> <map_key_secret> <silver_service_account> <gold_service_account> <git_sha>" >&2
+if [ "$#" -ne 8 ]; then
+  echo "usage: setup.sh <wheel> <storage_root> <gcp_project> <map_key_secret> <silver_service_account> <gold_service_account> <serving_service_account> <git_sha>" >&2
   exit 2
 fi
-wheel=$1 storage_root=$2 gcp_project=$3 map_key_secret=$4 silver_service_account=$5 gold_service_account=$6 git_sha=$7
+wheel=$1 storage_root=$2 gcp_project=$3 map_key_secret=$4 silver_service_account=$5 gold_service_account=$6 serving_service_account=$7 git_sha=$8
 venv=/opt/firms-ua/venv
 dagster_home=/var/lib/firms-ua/dagster
 mlflow_venv=/opt/mlflow/venv
@@ -36,7 +37,7 @@ if [ ! -x /usr/local/sbin/firms-ua-install ]; then
   echo "the VM startup script has not run yet (no firms-ua-install)" >&2
   exit 1
 fi
-/usr/local/sbin/firms-ua-install "$wheel"
+/usr/local/sbin/firms-ua-install "$wheel[serve]"
 
 install -d -m 755 /etc/firms-ua
 cat >/etc/firms-ua/env <<ENV
@@ -45,6 +46,8 @@ FIRMS_GCP_PROJECT=$gcp_project
 FIRMS_MAP_KEY_SECRET=$map_key_secret
 FIRMS_SILVER_SERVICE_ACCOUNT=$silver_service_account
 FIRMS_GOLD_SERVICE_ACCOUNT=$gold_service_account
+FIRMS_SERVING_SERVICE_ACCOUNT=$serving_service_account
+MLFLOW_TRACKING_URI=http://127.0.0.1:5000
 GIT_SHA=$git_sha
 ENV
 chmod 644 /etc/firms-ua/env

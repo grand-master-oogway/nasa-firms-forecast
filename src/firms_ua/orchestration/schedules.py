@@ -10,6 +10,8 @@ Jobs, schedules and sensors: the ingestion runs on its own, with no manual launc
   `silver_job` (activity first, then silver; see `orchestration/README.md`).
 - Gold coverage and cell-day follow silver through `gold_automation`, which is **stopped by default**: start it after
   the gold history backfill (`gold_job`). Panel snapshots are built by hand (`gold_snapshot_job`).
+- The daily forecast follows gold through `serving_automation`, **stopped by default**: start it once champion models
+  are registered in MLflow. `serving_job` issues (or re-issues) chosen days by hand.
 """
 
 from datetime import timedelta
@@ -23,6 +25,7 @@ from firms_ua.orchestration.assets import firms_bronze, firms_raw
 from firms_ua.orchestration.gold_assets import gold_cell_day, gold_features, gold_grid_cells, gold_norm, gold_satellite_day_coverage
 from firms_ua.orchestration.partitions import to_key, to_partitions
 from firms_ua.orchestration.planning import missing_ranges
+from firms_ua.orchestration.serving_assets import gold_features_daily, serving_forecast
 from firms_ua.orchestration.silver_assets import firms_h3_activity, firms_silver
 
 # 06:00 UTC leaves several hours after the day's last overpass for NRT to arrive; detections that arrive later are filled
@@ -77,6 +80,21 @@ gold_snapshot_job: Final = dg.define_asset_job(
 gold_automation: Final = dg.AutomationConditionSensorDefinition(
     "gold_automation",
     target=dg.AssetSelection.assets(gold_satellite_day_coverage, gold_cell_day),
+    default_status=dg.DefaultSensorStatus.STOPPED,
+    minimum_interval_seconds=60,
+)
+
+
+serving_job: Final = dg.define_asset_job(
+    "firms_serving_job",
+    selection=[gold_features_daily, serving_forecast],
+    description="Daily features and forecast for the selected forecast dates (normally issued by serving_automation).",
+)
+
+# Issues the newest forecast once gold has the previous day. Stopped by default: without champion models every run fails.
+serving_automation: Final = dg.AutomationConditionSensorDefinition(
+    "serving_automation",
+    target=dg.AssetSelection.assets(gold_features_daily, serving_forecast),
     default_status=dg.DefaultSensorStatus.STOPPED,
     minimum_interval_seconds=60,
 )

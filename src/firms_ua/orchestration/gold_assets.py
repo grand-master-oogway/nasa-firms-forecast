@@ -278,7 +278,7 @@ def _outside_grid(frame: pl.DataFrame, grid: frozenset[int]) -> list[str]:
     return [f"{len(outside)} cells outside the grid, e.g. {outside[:3]}"] if outside else []
 
 
-def _current_grid(stores: Stores) -> tuple[pl.DataFrame, str]:
+def current_grid(stores: Stores) -> tuple[pl.DataFrame, str]:
     """
     Return the grid of the current boundary version and the version.
 
@@ -321,7 +321,7 @@ def gold_norm(context: dg.AssetExecutionContext, pipeline: FirmsPipeline, config
             metadata={"method_version": method.version, "reused": True},
             check_results=[dg.AssetCheckResult(check_name=n, passed=True) for n in NORM_CHECKS],
         )
-    grid, _ = _current_grid(stores)
+    grid, _ = current_grid(stores)
     in_period = pl.col("acq_date_kyiv").is_between(method.first, method.last)
     coverage_rows = SatelliteDayCoverage.scan_dataset(stores.gold).filter(in_period).collect()
     panel.require_contiguous(coverage.daily_availability(coverage_rows), method.first, method.last)
@@ -386,7 +386,7 @@ def gold_features(context: dg.AssetExecutionContext, pipeline: FirmsPipeline, co
     stores = Stores(pipeline)
     settings = stores.settings
     catalog = default_catalog(settings.snpp_last_day)
-    grid, version = _current_grid(stores)
+    grid, version = current_grid(stores)
     method = norm.DEFAULT_METHOD
     if not Norm.part_files(stores.gold, {"method_version": method.version}):
         msg = f"no gold norm {method.version}: materialize gold_norm first"

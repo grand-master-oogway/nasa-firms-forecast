@@ -129,11 +129,11 @@ class Norm(ParquetTable):
         metadata = {"version": 1, "partition_by": ("method_version",)}
 
 
-class Features(ParquetTable):
+class _PanelColumns(ParquetTable):
     """
-    One row per target cell and forecast date D: features from data up to the end of D-1, targets for days D-1+h.
+    The keys and features of a panel row (shared by the training snapshots and the daily serving features).
 
-    Null features mean the day(s) they read had no data; null targets mean the target day is missing or not yet complete.
+    Null features mean the day(s) they read had no data.
     """
 
     h3_r6: pl.UInt64 = pa.Field(description="H3 cell, resolution 6 (target cells only)")
@@ -197,6 +197,15 @@ class Features(ParquetTable):
     )
     excess_days28: pl.Float32 = pa.Field(nullable=True, description="Days above the norm's 95th percentile over D-28..D-1")
     disk4_excess_sum7: pl.Float32 = pa.Field(nullable=True, description="disk_4 cell-days (self excluded) above the norm over D-7..D-1")
+
+
+class Features(_PanelColumns):
+    """
+    One row per target cell and forecast date D: features from data up to the end of D-1, targets for days D-1+h.
+
+    Null features mean the day(s) they read had no data; null targets mean the target day is missing or not yet complete.
+    """
+
     # Targets: target day of horizon h is D-1+h.
     y_bin_h1: pl.Boolean = pa.Field(nullable=True, description="Any detection on D (null: missing or incomplete day)")
     y_bin_h2: pl.Boolean = pa.Field(nullable=True, description="Any detection on D+1")
@@ -225,3 +234,24 @@ class Features(ParquetTable):
 
         name = "gold.features"
         metadata = {"version": 2, "partition_by": ("snapshot", "forecast_month")}
+
+
+class FeaturesDaily(_PanelColumns):
+    """
+    The panel features of one forecast date, built each morning for serving (no targets: the days have not happened).
+
+    Built by the same code as the snapshots (`panel.build_panel`), so training and serving rows cannot drift apart.
+    """
+
+    built_from: pl.String = pa.Field(
+        description="Content hash of the gold inputs read (cell-day, coverage, norm)", metadata={"lineage": True}
+    )
+    run_id: pl.String = pa.Field(description="Dagster run that built the partition", metadata={"lineage": True})
+
+    class Config:
+        """
+        Table identity and layout.
+        """
+
+        name = "gold.features_daily"
+        metadata = {"version": 1, "partition_by": ("forecast_date",)}

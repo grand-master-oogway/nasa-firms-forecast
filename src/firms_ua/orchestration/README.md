@@ -13,6 +13,7 @@ Dagster definitions: FIRMS API -> raw -> bronze -> silver. They are thin wrapper
 | `assets.py` | `firms_raw` (fetch), `firms_bronze` (build Parquet, automation-driven) and its blocking `days_complete` check |
 | `silver_assets.py` | `firms_h3_activity` and `firms_silver` (blocking and warning asset checks); they impersonate `FIRMS_SILVER_SERVICE_ACCOUNT` when set |
 | `gold_assets.py` | `gold_grid_cells`, `gold_satellite_day_coverage`, `gold_cell_day` (Kyiv-day partitions) and `gold_features` (snapshots); they impersonate `FIRMS_GOLD_SERVICE_ACCOUNT` when set |
+| `serving_assets.py` | `gold_features_daily` and `serving_forecast`, one partition per forecast date D (available from 00:00 UTC on D, reading gold D-1); issued once by `serving_automation` (stopped by default), re-issued only by hand (`firms_serving_job`); the forecast impersonates `FIRMS_SERVING_SERVICE_ACCOUNT` and loads the `champion` models from `MLFLOW_TRACKING_URI` |
 | `schedules.py` | `firms_ingest_job` (raw only), `ingest_schedule` (daily 06:00 UTC, every unmaterialized raw partition) the `ingestion_automation` sensor (builds bronze after raw), `firms_silver_job` and the `silver_automation` sensor |
 | `definitions.py` | the code location |
 

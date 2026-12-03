@@ -1,0 +1,64 @@
+{
+  "layer": "serving",
+  "table": "forecast",
+  "version": 1,
+  "path": "forecast/v1",
+  "hive_keys": "{forecast_date:DATE}",
+  "description": "One row per target cell, forecast date D and horizon h: calibrated probabilities for target day D-1+h. Issued once, on the morning of D, from the champion models of that moment, and never recomputed: the table is the record of what was forecast. `p_any` is the probability of any VIIRS detection in the cell that day; `p_excess` of more detections than the pre-war norm's 95th percentile. Neither is a probability of a strike or of shelling.",
+  "schema": [
+    {
+      "name": "h3_r6",
+      "type": "INT64",
+      "mode": "NULLABLE",
+      "description": "H3 cell, resolution 6 (target cells only)"
+    },
+    {
+      "name": "horizon",
+      "type": "INT64",
+      "mode": "NULLABLE",
+      "description": "Horizon h, 1..5 (h = 1: the forecast date itself)"
+    },
+    {
+      "name": "target_date",
+      "type": "DATE",
+      "mode": "NULLABLE",
+      "description": "Kyiv day the probabilities are for: D-1+h"
+    },
+    {
+      "name": "p_any",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Calibrated probability of any detection on the target day"
+    },
+    {
+      "name": "p_excess",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Calibrated probability of detections above the pre-war norm's 95th percentile"
+    },
+    {
+      "name": "model_any",
+      "type": "STRING",
+      "mode": "NULLABLE",
+      "description": "Registered model and version for p_any, e.g. firms_bin_h1/3"
+    },
+    {
+      "name": "model_excess",
+      "type": "STRING",
+      "mode": "NULLABLE",
+      "description": "Registered model and version for p_excess"
+    },
+    {
+      "name": "snapshot",
+      "type": "STRING",
+      "mode": "NULLABLE",
+      "description": "Training snapshot of the p_any model"
+    },
+    {
+      "name": "run_id",
+      "type": "STRING",
+      "mode": "NULLABLE",
+      "description": "Dagster run that issued the forecast"
+    }
+  ]
+}
