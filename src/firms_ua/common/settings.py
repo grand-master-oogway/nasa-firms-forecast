@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     gold_service_account: str | None = None
     # Service account the serving assets act as (reads gold, writes the serving bucket).
     serving_service_account: str | None = None
+    # Secret Manager secret (projects/<p>/secrets/<name>) holding the alert SMTP settings as JSON; unset: no e-mails.
+    alert_smtp_secret: str | None = None
     # Silver keeps detections inside Ukraine plus this strip outside the border (flagged by `in_ukraine`).
     border_buffer_km: float = 30.0
 
@@ -51,6 +53,12 @@ class Settings(BaseSettings):
         Drop whitespace, a byte-order mark and surrounding quotes that stick to a pasted key.
         """
         return clean_secret(value) if isinstance(value, str) else value
+
+    def alert_smtp_json(self) -> str | None:
+        """
+        Return the alert SMTP settings (JSON) from Secret Manager, or None when alerts are not configured.
+        """
+        return read_secret(self.alert_smtp_secret) if self.alert_smtp_secret else None
 
     def get_map_key(self) -> str:
         """

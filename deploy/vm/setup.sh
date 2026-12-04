@@ -49,6 +49,8 @@ cat >/etc/firms-ua/env <<ENV
 FIRMS_STORAGE_ROOT=$storage_root
 FIRMS_GCP_PROJECT=$gcp_project
 FIRMS_MAP_KEY_SECRET=$map_key_secret
+# Alert e-mail settings: the secret next to the MAP_KEY (firms-ua-<env>-alert-smtp); alerts only log until it has a value.
+FIRMS_ALERT_SMTP_SECRET=${map_key_secret%-map-key}-alert-smtp
 FIRMS_SILVER_SERVICE_ACCOUNT=$silver_service_account
 FIRMS_GOLD_SERVICE_ACCOUNT=$gold_service_account
 FIRMS_SERVING_SERVICE_ACCOUNT=$serving_service_account

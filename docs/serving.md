@@ -42,3 +42,5 @@ gold_cell_day[D-1], gold_satellite_day_coverage[D-1], gold_norm
 - The web map (`web/map/`, Cloud Run behind IAP): `terraform output map_url`.
 - `gs://firms-ua-dev-gold/features_daily/v1/forecast_date=<D>/`: the features each forecast used (`built_from` hashes
   the gold inputs read).
+
+Monitoring of the forecasts (daily scoring, drift alerts, retraining): `docs/monitoring.md`.

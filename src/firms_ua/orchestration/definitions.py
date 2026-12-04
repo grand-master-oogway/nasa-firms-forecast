@@ -8,6 +8,7 @@ import dagster as dg
 
 from firms_ua.orchestration.assets import firms_bronze, firms_raw
 from firms_ua.orchestration.gold_assets import gold_cell_day, gold_features, gold_grid_cells, gold_norm, gold_satellite_day_coverage
+from firms_ua.orchestration.monitoring import health_alert, monitoring_automation, run_failure_alert, serving_forecast_eval
 from firms_ua.orchestration.resources import FirmsPipeline
 from firms_ua.orchestration.schedules import (
     gold_automation,
@@ -37,9 +38,18 @@ defs: Final = dg.Definitions(
         gold_features,
         gold_features_daily,
         serving_forecast,
+        serving_forecast_eval,
     ],
     jobs=[ingest_job, silver_job, gold_job, gold_snapshot_job, serving_job],
     schedules=[ingest_schedule],
-    sensors=[ingestion_automation, silver_automation, gold_automation, serving_automation],
+    sensors=[
+        ingestion_automation,
+        silver_automation,
+        gold_automation,
+        serving_automation,
+        monitoring_automation,
+        run_failure_alert,
+        health_alert,
+    ],
     resources={"pipeline": FirmsPipeline()},
 )
