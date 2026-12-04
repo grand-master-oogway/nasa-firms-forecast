@@ -145,6 +145,7 @@ module "vm" {
   project_id            = var.project_id
   env                   = local.env
   zone                  = "${var.region}-b"
+  machine_type          = "e2-standard-2" # 8 GB: Dagster, its code servers, MLflow and the forecast step (4 GB thrashed)
   subnetwork_self_link  = module.network.subnetwork_self_link
   service_account_email = module.iam.service_account_emails["ingestion"]
   labels                = local.labels
