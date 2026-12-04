@@ -37,7 +37,8 @@ gold_cell_day[D-1], gold_satellite_day_coverage[D-1], gold_norm
 
 - `gs://firms-ua-dev-serving/forecast/v1/forecast_date=<D>/`: one partition per issued day (BigQuery:
   `dev_serving.forecast`).
-- `gs://firms-ua-dev-serving/latest/forecast.parquet`: the newest issued day, for the map. A backfilled older day
-  never replaces it.
+- `gs://firms-ua-dev-serving/latest/forecast.parquet` and `latest/forecast.json`: the newest issued day; the JSON is
+  the web map's compact copy (`serving/map_export.py`). A backfilled older day never replaces them.
+- The web map (`web/map/`, Cloud Run behind IAP): `terraform output map_url`.
 - `gs://firms-ua-dev-gold/features_daily/v1/forecast_date=<D>/`: the features each forecast used (`built_from` hashes
   the gold inputs read).

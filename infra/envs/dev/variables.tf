@@ -38,3 +38,9 @@ variable "state_bucket" {
   description = "Terraform state bucket (created by hand, see infra/README.md)."
   default     = "nasa-firms-tfstate"
 }
+
+variable "map_viewer_members" {
+  type        = list(string)
+  description = "People allowed to open the web map through IAP. Left empty here: the repository is public, so the grant is made by hand (infra/README.md)."
+  default     = []
+}

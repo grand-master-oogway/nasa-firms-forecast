@@ -64,3 +64,21 @@ gcloud compute instances stop firms-ua-dev-train --zone europe-west1-b   # when 
 ```
 
 A Spot preemption stops the VM (disk kept); start it again and rerun.
+
+## Web map (Cloud Run behind IAP)
+
+Module `map`: Artifact Registry repository `firms-ua-dev-web`, Cloud Run service `firms-ua-dev-map` (scales to zero,
+runs as `firms-ua-dev-map`, which reads only `latest/` of the serving bucket) with IAP enabled; the IAP service agent is
+its only invoker. `.github/workflows/map.yml` builds `web/map/` and rolls it out on every change. Address:
+`terraform output map_url`.
+
+Who may open it is granted by hand, so no personal address lands in this public repository or its plan logs:
+
+```
+gcloud iap web add-iam-policy-binding --resource-type=cloud-run --service=firms-ua-dev-map --region=europe-west1   --member=user:<you@gmail.com> --role=roles/iap.httpsResourceAccessor
+```
+
+The project has no Google Cloud organization, so the accounts are "external" users for IAP. If the first sign-in is
+refused, configure the OAuth consent screen (Google Auth Platform: audience External, add the accounts as test users)
+and set a custom OAuth client for the service in Security > Identity-Aware Proxy. If `terraform apply` cannot enable
+IAP on the service the first time, enable it once in the Cloud Run console (service > Security > IAP).

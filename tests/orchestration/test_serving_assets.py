@@ -2,6 +2,7 @@
 End-to-end runs of the serving assets in local storage: daily features from gold, then the forecast.
 """
 
+import json
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -18,7 +19,7 @@ from firms_ua.datacatalog.serving import Forecast
 from firms_ua.gold import coverage, panel
 from firms_ua.ml import tracking
 from firms_ua.ml.bundle import served_names
-from firms_ua.orchestration.serving_assets import LATEST_KEY, gold_features_daily, serving_forecast
+from firms_ua.orchestration.serving_assets import LATEST_KEY, LATEST_MAP_KEY, gold_features_daily, serving_forecast
 from firms_ua.storage.local import LocalStorage
 
 DAY = date(2026, 6, 10)
@@ -114,12 +115,14 @@ def test_forecast_is_written_checked_and_published(tmp_path: Path, monkeypatch: 
     assert set(rows["model_excess"]) == {f"firms_excess_h{h}/1" for h in range(1, 6)}
     latest = pl.read_parquet(serving.get(LATEST_KEY))
     assert latest["forecast_date"].unique().to_list() == [DAY + timedelta(days=1)]
+    assert json.loads(serving.get(LATEST_MAP_KEY))["forecast_date"] == (DAY + timedelta(days=1)).isoformat()
 
     older = materialize(tmp_path, [gold_features_daily, serving_forecast], DAY)
     assert older.success
     meta = older.asset_materializations_for_node("serving_forecast")[0].metadata
     assert meta["published_latest"].value is False
     assert pl.read_parquet(serving.get(LATEST_KEY))["forecast_date"].unique().to_list() == [DAY + timedelta(days=1)]
+    assert json.loads(serving.get(LATEST_MAP_KEY))["forecast_date"] == (DAY + timedelta(days=1)).isoformat()
 
 
 def test_forecast_without_champions_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

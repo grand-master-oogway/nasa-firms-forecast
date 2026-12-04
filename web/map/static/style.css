@@ -1,0 +1,56 @@
+:root {
+  --surface: #ffffff;
+  --text: #1f2328;
+  --muted: #59636e;
+  --line: #d1d9e0;
+  --accent: #2370cd;
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--text);
+}
+
+html, body { margin: 0; height: 100%; }
+#map { position: absolute; inset: 0; }
+
+#panel {
+  position: absolute; top: 12px; left: 12px; width: 300px; max-height: calc(100% - 24px); overflow: auto;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+}
+h1 { font-size: 16px; margin: 0 0 2px; }
+.sub { margin: 0 0 10px; color: var(--muted); }
+
+fieldset { border: 0; padding: 0; margin: 0 0 10px; }
+fieldset legend { font-weight: 600; margin-bottom: 4px; }
+.seg { display: flex; flex-wrap: wrap; gap: 4px; }
+.seg button {
+  flex: 1 1 auto; border: 1px solid var(--line); background: var(--surface); color: var(--text);
+  border-radius: 6px; padding: 5px 6px; cursor: pointer; font: inherit; font-size: 13px;
+}
+.seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.stat { margin: 4px 0 10px; }
+.stat span:first-child { font-size: 18px; font-weight: 600; }
+
+#legend { display: grid; grid-template-columns: 18px 1fr; gap: 3px 8px; align-items: center; margin-bottom: 10px; }
+#legend i { width: 18px; height: 12px; border-radius: 2px; border: 1px solid var(--line); }
+
+details { margin-bottom: 8px; }
+summary { cursor: pointer; font-weight: 600; }
+table { border-collapse: collapse; width: 100%; font-size: 12px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 2px 4px; border-bottom: 1px solid var(--line); }
+td:last-child, th:last-child { text-align: right; }
+tbody tr { cursor: pointer; }
+tbody tr:hover { background: #f3f6fa; }
+
+.note { color: var(--muted); font-size: 12px; margin: 0; }
+
+#tooltip {
+  position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 6px;
+  padding: 6px 8px; font-size: 12px; box-shadow: 0 2px 6px rgb(0 0 0 / 15%); white-space: nowrap; z-index: 2;
+}
+#tooltip b { font-variant-numeric: tabular-nums; }
+#error {
+  position: absolute; top: 12px; right: 12px; background: #fff4f2; border: 1px solid #e5a29a; color: #8a1c10;
+  border-radius: 6px; padding: 8px 10px; max-width: 360px;
+}
