@@ -14,6 +14,7 @@ Dagster definitions: FIRMS API -> raw -> bronze -> silver. They are thin wrapper
 | `silver_assets.py` | `firms_h3_activity` and `firms_silver` (blocking and warning asset checks); they impersonate `FIRMS_SILVER_SERVICE_ACCOUNT` when set |
 | `gold_assets.py` | `gold_grid_cells`, `gold_satellite_day_coverage`, `gold_cell_day` (Kyiv-day partitions) and `gold_features` (snapshots); they impersonate `FIRMS_GOLD_SERVICE_ACCOUNT` when set |
 | `serving_assets.py` | `gold_features_daily` and `serving_forecast`, one partition per forecast date D (available from 00:00 UTC on D, reading gold D-1); issued once by `serving_automation` (stopped by default), re-issued only by hand (`firms_serving_job`); the forecast impersonates `FIRMS_SERVING_SERVICE_ACCOUNT` and loads the `champion` models from `MLFLOW_TRACKING_URI` |
+| `monitoring.py` | `serving_forecast_eval` (one partition per target day T, scored when gold T is built or rebuilt, last 3 days, `monitoring_automation`), `run_failure_alert` (e-mail per failed run) and `health_alert` (every 30 min: forecast missing by 09:00 UTC, drift, retraining due); e-mail settings from `FIRMS_ALERT_SMTP_SECRET`, see `docs/monitoring.md` |
 | `schedules.py` | `firms_ingest_job` (raw only), `ingest_schedule` (daily 06:00 UTC, every unmaterialized raw partition) the `ingestion_automation` sensor (builds bronze after raw), `firms_silver_job` and the `silver_automation` sensor |
 | `definitions.py` | the code location |
 

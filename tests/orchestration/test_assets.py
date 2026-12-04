@@ -80,13 +80,17 @@ def test_definitions_load() -> None:
         "gold_cell_day",
         "gold_features_daily",
         "serving_forecast",
+        "serving_forecast_eval",
         "gold_norm",
         "gold_features",
     }
     assert [s.name for s in repo.schedule_defs] == ["ingest_schedule"]
     assert sorted(s.name for s in repo.sensor_defs) == [
         "gold_automation",
+        "health_alert",
         "ingestion_automation",
+        "monitoring_automation",
+        "run_failure_alert",
         "serving_automation",
         "silver_automation",
     ]

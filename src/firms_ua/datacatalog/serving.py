@@ -35,3 +35,34 @@ class Forecast(ParquetTable):
 
         name = "serving.forecast"
         metadata = {"version": 1, "partition_by": ("forecast_date",)}
+
+
+class ForecastEval(ParquetTable):
+    """
+    One row per target day T, issued forecast (date D, horizon h with D-1+h = T) and event: how it scored against T.
+
+    Written once T's gold data exists, and again if gold T is rebuilt (late satellite data). The truth is the panel's
+    own target (`y_bin_h1` / `y_excess_h1` of forecast date T), so it is defined exactly as in training. A day with no
+    satellite data has no row.
+    """
+
+    forecast_date: pl.Date = pa.Field(description="Forecast date D of the scored forecast")
+    horizon: pl.UInt8 = pa.Field(description="Horizon h, 1..5")
+    event: pl.String = pa.Field(description="'any' (p_any vs y_bin) or 'excess' (p_excess vs y_excess)")
+    model: pl.String = pa.Field(description="Registered model and version that made the forecast", metadata={"lineage": True})
+    n_cells: pl.UInt32 = pa.Field(description="Cells scored (cells with a defined truth)")
+    n_events: pl.UInt32 = pa.Field(description="Cells where the event happened")
+    expected: pl.Float64 = pa.Field(description="Sum of the forecast probabilities: the expected number of events")
+    brier: pl.Float64 = pa.Field(description="Mean squared error of the probabilities")
+    pr_auc: pl.Float64 = pa.Field(nullable=True, description="Average precision; null on a day without events")
+    capture_top5pct: pl.Float64 = pa.Field(nullable=True, description="Share of the events in the top 5% of cells; null without events")
+    run_id: pl.String = pa.Field(description="Dagster run that scored it", metadata={"lineage": True})
+    target_date: pl.Date = pa.Field(description="Kyiv day T that was forecast (partition)")
+
+    class Config:
+        """
+        Table identity and layout.
+        """
+
+        name = "serving.forecast_eval"
+        metadata = {"version": 1, "partition_by": ("target_date",)}

@@ -1,0 +1,76 @@
+{
+  "layer": "serving",
+  "table": "forecast_eval",
+  "version": 1,
+  "path": "forecast_eval/v1",
+  "hive_keys": "{target_date:DATE}",
+  "description": "One row per target day T, issued forecast (date D, horizon h with D-1+h = T) and event: how it scored against T. Written once T's gold data exists, and again if gold T is rebuilt (late satellite data). The truth is the panel's own target (`y_bin_h1` / `y_excess_h1` of forecast date T), so it is defined exactly as in training. A day with no satellite data has no row.",
+  "schema": [
+    {
+      "name": "forecast_date",
+      "type": "DATE",
+      "mode": "NULLABLE",
+      "description": "Forecast date D of the scored forecast"
+    },
+    {
+      "name": "horizon",
+      "type": "INT64",
+      "mode": "NULLABLE",
+      "description": "Horizon h, 1..5"
+    },
+    {
+      "name": "event",
+      "type": "STRING",
+      "mode": "NULLABLE",
+      "description": "'any' (p_any vs y_bin) or 'excess' (p_excess vs y_excess)"
+    },
+    {
+      "name": "model",
+      "type": "STRING",
+      "mode": "NULLABLE",
+      "description": "Registered model and version that made the forecast"
+    },
+    {
+      "name": "n_cells",
+      "type": "INT64",
+      "mode": "NULLABLE",
+      "description": "Cells scored (cells with a defined truth)"
+    },
+    {
+      "name": "n_events",
+      "type": "INT64",
+      "mode": "NULLABLE",
+      "description": "Cells where the event happened"
+    },
+    {
+      "name": "expected",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Sum of the forecast probabilities: the expected number of events"
+    },
+    {
+      "name": "brier",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Mean squared error of the probabilities"
+    },
+    {
+      "name": "pr_auc",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Average precision; null on a day without events"
+    },
+    {
+      "name": "capture_top5pct",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Share of the events in the top 5% of cells; null without events"
+    },
+    {
+      "name": "run_id",
+      "type": "STRING",
+      "mode": "NULLABLE",
+      "description": "Dagster run that scored it"
+    }
+  ]
+}

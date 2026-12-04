@@ -88,30 +88,12 @@ def gold_features_daily(context: dg.AssetExecutionContext, pipeline: FirmsPipeli
     day = _forecast_date(context)
     as_of = day - timedelta(days=1)
     stores = Stores(pipeline)
-    grid, _ = current_grid(stores)
     method = norm.DEFAULT_METHOD
-    norm_rows = Norm.scan_dataset(stores.gold).filter(pl.col("method_version") == method.version).collect()
-    if norm_rows.is_empty():
-        msg = f"no gold norm {method.version}: materialize gold_norm first"
-        raise dg.Failure(msg)
-    history_start = as_of - timedelta(days=panel.LOOKBACK_DAYS)
-    period = pl.col("acq_date_kyiv").is_between(history_start, as_of)
-    coverage_rows = SatelliteDayCoverage.scan_dataset(stores.gold).filter(period).collect()
-    availability = coverage.daily_availability(coverage_rows)
-    panel.require_contiguous(availability, history_start, as_of)
-    observed = not availability.filter(pl.col("acq_date_kyiv") == as_of)["is_missing"].item()
-    if not observed:
+    inputs = panel_inputs(stores, as_of)
+    if not observed_on(inputs, as_of):
         msg = f"no satellite delivered data on {as_of}: the forecast of {day} is not issued"
         raise dg.Failure(msg, metadata={"as_of": as_of.isoformat()})
-    cell_day = CellDay.scan_dataset(stores.gold).filter(period).collect()
-    inputs = panel.PanelInputs(
-        grid=grid,
-        cell_day=cell_day,
-        availability=availability,
-        coverage=coverage_rows,
-        norm=norm_rows,
-        catalog=default_catalog(stores.settings.snpp_last_day),
-    )
+    cell_day, coverage_rows = inputs.cell_day, inputs.coverage
     built_from = inputs_hash(
         {
             CellDay.table_name(): snapshot.content_hash(
@@ -131,6 +113,41 @@ def gold_features_daily(context: dg.AssetExecutionContext, pipeline: FirmsPipeli
         metadata={"forecast_date": day.isoformat(), "rows": rows.height, "built_from": built_from, "norm": method.version},
         check_results=[dg.AssetCheckResult(check_name="previous_day_observed", passed=True)],
     )
+
+
+def panel_inputs(stores: Stores, as_of: date) -> panel.PanelInputs:
+    """
+    Load what `build_panel` needs for a forecast date after `as_of`: the grid, the norm and gold up to `as_of`.
+
+    Raises:
+        dg.Failure: the norm is missing, or a day of the history window has no coverage.
+    """
+    grid, _ = current_grid(stores)
+    method = norm.DEFAULT_METHOD
+    norm_rows = Norm.scan_dataset(stores.gold).filter(pl.col("method_version") == method.version).collect()
+    if norm_rows.is_empty():
+        msg = f"no gold norm {method.version}: materialize gold_norm first"
+        raise dg.Failure(msg)
+    history_start = as_of - timedelta(days=panel.LOOKBACK_DAYS)
+    period = pl.col("acq_date_kyiv").is_between(history_start, as_of)
+    coverage_rows = SatelliteDayCoverage.scan_dataset(stores.gold).filter(period).collect()
+    availability = coverage.daily_availability(coverage_rows)
+    panel.require_contiguous(availability, history_start, as_of)
+    return panel.PanelInputs(
+        grid=grid,
+        cell_day=CellDay.scan_dataset(stores.gold).filter(period).collect(),
+        availability=availability,
+        coverage=coverage_rows,
+        norm=norm_rows,
+        catalog=default_catalog(stores.settings.snpp_last_day),
+    )
+
+
+def observed_on(inputs: panel.PanelInputs, day: date) -> bool:
+    """
+    Return whether at least one satellite delivered data on `day`.
+    """
+    return not inputs.availability.filter(pl.col("acq_date_kyiv") == day)["is_missing"].item()
 
 
 def _serving_store(pipeline: FirmsPipeline, settings: Settings, layer: str) -> Storage:
