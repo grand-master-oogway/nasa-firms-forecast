@@ -78,7 +78,27 @@ Who may open it is granted by hand, so no personal address lands in this public 
 gcloud iap web add-iam-policy-binding --resource-type=cloud-run --service=firms-ua-dev-map --region=europe-west1   --member=user:<you@gmail.com> --role=roles/iap.httpsResourceAccessor
 ```
 
-The project has no Google Cloud organization, so the accounts are "external" users for IAP. If the first sign-in is
-refused, configure the OAuth consent screen (Google Auth Platform: audience External, add the accounts as test users)
-and set a custom OAuth client for the service in Security > Identity-Aware Proxy. If `terraform apply` cannot enable
-IAP on the service the first time, enable it once in the Cloud Run console (service > Security > IAP).
+The project has no Google Cloud organization, so IAP needs a **custom OAuth client** (Google-managed clients serve
+organization users only; without one IAP answers "Empty Google Account OAuth client ID(s)/secret(s)"). Once, by hand,
+so the secret never enters Terraform state or CI logs:
+
+1. Console > Google Auth Platform > Branding > Get started: app name `FIRMS-UA map`, your support email, audience
+   **External**, contact email > Create. Then Audience > Test users > add the accounts that may open the map (in
+   "Testing" status nobody else can sign in).
+2. APIs & Services > Credentials > Create credentials > OAuth client ID > **Web application** > Create. Copy the
+   client ID, add the authorized redirect URI
+   `https://iap.googleapis.com/v1/oauth/clientIds/<CLIENT_ID>:handleRedirect`, Save, and download the JSON.
+3. In your own terminal:
+
+   ```
+   cat > iap-oauth.yaml <<'YAML'
+   accessSettings:
+     oauthSettings:
+       clientId: <CLIENT_ID>
+       clientSecret: <CLIENT_SECRET>
+   YAML
+   gcloud iap settings set iap-oauth.yaml --project=nasa-firms --resource-type=cloud-run      --region=europe-west1 --service=firms-ua-dev-map
+   rm iap-oauth.yaml
+   ```
+
+See [Use custom OAuth clients with IAP](https://docs.cloud.google.com/iap/docs/custom-oauth-configuration).
