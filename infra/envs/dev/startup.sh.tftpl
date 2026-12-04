@@ -9,14 +9,17 @@ set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 export UV_PYTHON_INSTALL_DIR=/opt/uv-python
 
-if ! command -v uv >/dev/null 2>&1; then
+# Check that uv runs, not only that it exists: a boot cut short (the training VM is created and at once stopped) can
+# leave empty files behind.
+if ! uv --version >/dev/null 2>&1 || [ ! -s "$(command -v uv)" ]; then
   apt-get update -y
   apt-get install -y curl ca-certificates
   curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 INSTALLER_NO_MODIFY_PATH=1 sh
 fi
 
 mkdir -p /opt/firms-ua
-if [ ! -x /opt/firms-ua/venv/bin/python ]; then
+if ! /opt/firms-ua/venv/bin/python -c "import sys" >/dev/null 2>&1; then
+  rm -rf /opt/firms-ua/venv
   uv venv --python 3.14 /opt/firms-ua/venv
 fi
 chmod -R a+rX /opt/firms-ua /opt/uv-python
