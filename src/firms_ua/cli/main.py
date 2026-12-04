@@ -10,7 +10,7 @@ The exit code is 1 if a command reports failures.
 import argparse
 import sys
 
-from firms_ua.cli import bigquery, ingest, land, norm, probe, profile, smoke, train
+from firms_ua.cli import bigquery, ingest, land, norm, probe, profile, quality, smoke, train
 from firms_ua.common.settings import Settings
 from logger.config import configure_logging
 
@@ -21,7 +21,7 @@ def main() -> None:
     """
     parser = argparse.ArgumentParser(prog="firms_ua")
     sub = parser.add_subparsers(dest="command", required=True)
-    for module in (ingest, probe, profile, smoke, bigquery, land, norm, train):
+    for module in (ingest, probe, profile, smoke, bigquery, land, norm, train, quality):
         module.register(sub)
     args = parser.parse_args()
     settings = Settings()
