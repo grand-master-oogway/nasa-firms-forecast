@@ -119,3 +119,21 @@ def test_objectives_and_report() -> None:
     text = report.render(rows, DAY, DAY)
     assert "## Service-level objectives" in text
     assert "| 2026 | noaa20 |" in text
+
+
+def test_timeliness_before_live_operation_is_ignored() -> None:
+    """
+    A backfilled day (gold built years later) does not count against the gold objective; a live day does.
+    """
+    rows = pl.DataFrame(
+        {
+            "day": [date(2017, 1, 1), date(2026, 12, 3)],
+            "metric": ["gold_ready_h", "gold_ready_h"],
+            "scope": ["all", "all"],
+            "value": [86000.0, 8.0],
+            "unit": ["hours", "hours"],
+        }
+    )
+    gold = report.objectives_table(rows).filter(pl.col("objective") == "Gold ready within 12 h").row(0, named=True)
+    assert gold["observations"] == 1
+    assert gold["achieved"] == pytest.approx(1.0)

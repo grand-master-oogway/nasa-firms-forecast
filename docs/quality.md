@@ -22,10 +22,16 @@ pipeline ran in Dagster; earlier days have nulls there. The definitions are in `
 | Objective | Target |
 |---|---|
 | Scheduled satellite-days delivered | >= 98% |
-| Satellite-days whose NRT p95 acquisition-to-fetch time is <= 24 h | >= 95% |
+| Satellite-days whose NRT p95 acquisition-to-fetch time is <= 32 h | >= 95% |
 | Days whose gold is ready <= 12 h after the end of the Kyiv day | >= 95% |
 | Days whose forecast is issued by 09:00 UTC (since 2026-12-03) | >= 95% |
 | Dagster runs that succeed | >= 99% |
+
+Timeliness objectives count only days each stage handled live (`OPERATIONAL_SINCE` in `quality/report.py`): daily
+ingestion from 2026-11-12, gold automation from 2026-12-02, the forecast from 2026-12-03. Earlier days were built by
+one-off backfills, so their delays describe the backfill, not the pipeline. The NRT limit of 32 h follows from the
+design: one fetch a day at 06:00 UTC, so a night overpass at about 00:30 UTC waits about 29.5 h. Fetching every few
+hours (FIRMS publishes NRT about 3 h after the overpass) would cut it; the forecast does not need it.
 
 ## Use
 
