@@ -66,3 +66,29 @@ class ForecastEval(ParquetTable):
 
         name = "serving.forecast_eval"
         metadata = {"version": 1, "partition_by": ("target_date",)}
+
+
+class PipelineQuality(ParquetTable):
+    """
+    Pipeline quality of one day, long format: one row per metric and scope (a satellite or 'all').
+
+    Measured from the data and from Dagster, separately from model quality: completeness (satellite-days delivered,
+    detections), freshness (hours from overpass to fetch, from the end of the day to gold and to the forecast),
+    product mix (share of Standard Processing) and operations (runs and failures). Recomputed daily for the last week,
+    so late data and late runs are counted.
+    """
+
+    metric: pl.String = pa.Field(description="Metric name, see firms_ua.quality.metrics")
+    scope: pl.String = pa.Field(description="Satellite (snpp, noaa20, noaa21) or 'all'")
+    value: pl.Float64 = pa.Field(nullable=True, description="Value; null when it cannot be measured that day")
+    unit: pl.String = pa.Field(description="'flag' (0/1), 'count', 'share' (0..1) or 'hours'")
+    run_id: pl.String = pa.Field(description="Dagster run that measured it", metadata={"lineage": True})
+    day: pl.Date = pa.Field(description="The measured day (partition)")
+
+    class Config:
+        """
+        Table identity and layout.
+        """
+
+        name = "serving.pipeline_quality"
+        metadata = {"version": 1, "partition_by": ("day",)}

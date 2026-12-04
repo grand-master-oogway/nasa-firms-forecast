@@ -1,0 +1,40 @@
+{
+  "layer": "serving",
+  "table": "pipeline_quality",
+  "version": 1,
+  "path": "pipeline_quality/v1",
+  "hive_keys": "{day:DATE}",
+  "description": "Pipeline quality of one day, long format: one row per metric and scope (a satellite or 'all'). Measured from the data and from Dagster, separately from model quality: completeness (satellite-days delivered, detections), freshness (hours from overpass to fetch, from the end of the day to gold and to the forecast), product mix (share of Standard Processing) and operations (runs and failures). Recomputed daily for the last week, so late data and late runs are counted.",
+  "schema": [
+    {
+      "name": "metric",
+      "type": "STRING",
+      "mode": "NULLABLE",
+      "description": "Metric name, see firms_ua.quality.metrics"
+    },
+    {
+      "name": "scope",
+      "type": "STRING",
+      "mode": "NULLABLE",
+      "description": "Satellite (snpp, noaa20, noaa21) or 'all'"
+    },
+    {
+      "name": "value",
+      "type": "FLOAT64",
+      "mode": "NULLABLE",
+      "description": "Value; null when it cannot be measured that day"
+    },
+    {
+      "name": "unit",
+      "type": "STRING",
+      "mode": "NULLABLE",
+      "description": "'flag' (0/1), 'count', 'share' (0..1) or 'hours'"
+    },
+    {
+      "name": "run_id",
+      "type": "STRING",
+      "mode": "NULLABLE",
+      "description": "Dagster run that measured it"
+    }
+  ]
+}
