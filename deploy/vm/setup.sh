@@ -99,7 +99,15 @@ UNIT
 write_unit dagster-webserver "Dagster UI (firms-ua)" "$venv/bin/dagster-webserver --host 127.0.0.1 --port 3000 -m $module"
 write_unit dagster-daemon "Dagster daemon: schedules, run queue, backfills (firms-ua)" "$venv/bin/dagster-daemon run -m $module"
 
-# MLflow tracking server: its own pinned environment, one worker (the VM has 4 GB).
+# Swap as a safety net: a memory spike slows the VM down instead of freezing it (on 2026-12-04 the 4 GB VM thrashed for
+# hours with no swap: journald and SSH timed out until a reset).
+if ! swapon --show | grep -q /swapfile; then
+  [ -f /swapfile ] || { fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null; }
+  swapon /swapfile
+  grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >>/etc/fstab
+fi
+
+# MLflow tracking server: its own pinned environment, one worker.
 export UV_PYTHON_INSTALL_DIR=/opt/uv-python
 if [ ! -x "$mlflow_venv/bin/python" ]; then
   uv venv --python 3.14 "$mlflow_venv"
@@ -115,6 +123,9 @@ Wants=network-online.target
 
 [Service]
 User=firms-ua
+# MLflow 3 starts a job runner and a 5-worker task queue by default (server-side scoring and evaluation jobs). The
+# pipeline does not use them, and they cost about 0.5 GB on this VM.
+Environment=MLFLOW_SERVER_ENABLE_JOB_EXECUTION=false
 WorkingDirectory=$mlflow_home
 ExecStart=$mlflow_venv/bin/mlflow server --host 0.0.0.0 --port 5000 --workers 1 \
   --backend-store-uri sqlite:///$mlflow_home/mlflow.db \
