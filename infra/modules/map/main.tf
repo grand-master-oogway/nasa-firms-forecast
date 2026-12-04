@@ -79,8 +79,9 @@ resource "google_cloud_run_v2_service" "map" {
   }
 
   lifecycle {
-    # The deploy workflow sets the image; gcloud also stamps client fields.
-    ignore_changes = [template[0].containers[0].image, client, client_version]
+    # The deploy workflow sets the image; gcloud also stamps client fields. The API fills in a service-level
+    # `scaling` block (min 0) that would otherwise show as a change in every plan.
+    ignore_changes = [template[0].containers[0].image, client, client_version, scaling]
   }
 }
 
