@@ -4,7 +4,7 @@ FROM python:3.14-slim
 RUN useradd --system --uid 10001 map
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install --no-cache-dir --require-virtualenv=false -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
 COPY server.py .
 COPY static/ static/
 
