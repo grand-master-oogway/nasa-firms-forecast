@@ -42,3 +42,12 @@ output "mlflow_tracking_uri" {
   description = "From the training VM; from the laptop, tunnel port 5000 through IAP and use http://localhost:5000."
   value       = "http://${module.vm.internal_ip}:5000"
 }
+
+output "map_url" {
+  description = "Web map address (opens through IAP)."
+  value       = module.map.url
+}
+
+output "map_image_repository" {
+  value = module.map.image_repository
+}

@@ -9,6 +9,7 @@ locals {
     gold      = "Gold feature build"
     training  = "Model training (reads gold, writes MLflow artifacts)"
     serving   = "Daily forecast (reads gold, writes serving)"
+    map       = "Web map on Cloud Run (reads latest/ of serving)"
   }
 }
 
@@ -128,6 +129,19 @@ resource "google_service_account_iam_member" "ingestion_impersonates_serving" {
   service_account_id = google_service_account.component["serving"].name
   role               = "roles/iam.serviceAccountTokenCreator"
   member             = google_service_account.component["ingestion"].member
+}
+
+# Map: read the newest forecast only (`latest/` of serving); it never lists the bucket or sees older days.
+resource "google_storage_bucket_iam_member" "map_read_latest" {
+  bucket = var.buckets["serving"]
+  role   = "roles/storage.objectViewer"
+  member = google_service_account.component["map"].member
+
+  condition {
+    title       = "serving-latest"
+    description = "The web map reads latest/ only."
+    expression  = "resource.name.startsWith(\"projects/_/buckets/${var.buckets["serving"]}/objects/latest/\")"
+  }
 }
 
 # Training: read gold, write MLflow artifacts.

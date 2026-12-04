@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FIRMS-UA forecast map</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css"
+        integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
+  <link rel="stylesheet" href="/style.css">
+  <script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"
+          integrity="sha384-nXMl9YiLoSG5KBPTFgvxVuIqQQcqIvo0bFrvoEaGJC6r7IibIzF1S36Zbf/sKBtL" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/deck.gl@9.4.2/dist.min.js"
+          integrity="sha384-oJyBrWbHADg6XmcHj3WGQzUa7uBMe9iAcQAUngbIjH/RrtPGtAkvid7x/cRga7fk" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/h3-js@4.5.0/dist/h3-js.umd.js"
+          integrity="sha384-btAksX4N/Qw1lEPyJQdtZC59TR3dvM7HgYngL8bCs7Dtysie9D3TiJ0GGFZBbXAy" crossorigin="anonymous"></script>
+</head>
+<body>
+  <div id="map" aria-label="Forecast map"></div>
+
+  <aside id="panel">
+    <h1>VIIRS detection forecast</h1>
+    <p class="sub">Ukraine, H3 cells of ~36 km²<br>Issued <strong id="issued">…</strong></p>
+
+    <fieldset>
+      <legend>Event</legend>
+      <div class="seg" id="target">
+        <button type="button" data-target="p_any" aria-pressed="true">Any detection</button>
+        <button type="button" data-target="p_excess" aria-pressed="false">Above pre-war norm</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Day</legend>
+      <div class="seg" id="horizon"></div>
+    </fieldset>
+
+    <p class="stat"><span id="expected">–</span> cells expected with an event on <span id="day">–</span></p>
+
+    <div id="legend" aria-label="Legend: probability of the event in the cell"></div>
+
+    <details>
+      <summary>Top 20 cells</summary>
+      <table id="top"><thead><tr><th>#</th><th>cell</th><th>lat, lon</th><th>prob.</th></tr></thead><tbody></tbody></table>
+    </details>
+
+    <p class="note">
+      Calibrated probabilities that NASA FIRMS reports at least one VIIRS 375 m thermal-anomaly detection in the cell
+      (or more than the cell's 2018–2022 pre-war norm). Detections are pixel centres of thermal anomalies: not fires on
+      the ground, and not strikes. No detection does not mean no fire (clouds, smoke, overpass gaps).
+      Models: <span id="models">–</span>.
+    </p>
+  </aside>
+
+  <div id="tooltip" role="status" hidden></div>
+  <div id="error" role="alert" hidden></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

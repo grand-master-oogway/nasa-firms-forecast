@@ -15,6 +15,8 @@ resource "google_project_service" "apis" {
     "iap.googleapis.com",
     "oslogin.googleapis.com",
     "cloudresourcemanager.googleapis.com",
+    "run.googleapis.com",              # the web map
+    "artifactregistry.googleapis.com", # images of the web map
   ])
 
   project            = var.project_id
@@ -111,6 +113,8 @@ resource "google_project_iam_member" "apply" {
     "roles/iap.admin",                       # IAP tunnel permission on the VM
     "roles/serviceusage.serviceUsageAdmin",  # enable APIs
     "roles/bigquery.admin",                  # datasets, external tables, the BigLake connection and their IAM
+    "roles/run.admin",                       # the web map service and its IAM
+    "roles/artifactregistry.admin",          # the image repository and its IAM
   ])
 
   project = var.project_id
@@ -189,4 +193,32 @@ module "train_vm" {
     project_id   = var.project_id
     mlflow_uri   = "http://${module.vm.internal_ip}:5000"
   }), "\r", "")
+}
+
+data "google_project" "this" {
+  project_id = var.project_id
+}
+
+# Forecast web map on Cloud Run behind IAP; the image is rolled out by .github/workflows/map.yml.
+module "map" {
+  source = "../../modules/map"
+
+  providers = {
+    google      = google
+    google-beta = google-beta
+  }
+
+  project_id            = var.project_id
+  project_number        = data.google_project.this.number
+  env                   = local.env
+  project_name          = var.project_name
+  region                = var.region
+  serving_bucket        = module.storage.bucket_names["serving"]
+  service_account_email = module.iam.service_account_emails["map"]
+  service_account_name  = module.iam.service_account_names["map"]
+  deploy_member         = module.iam.service_account_members["deploy"]
+  viewer_members        = var.map_viewer_members
+  labels                = local.labels
+
+  depends_on = [google_project_service.apis, google_project_iam_member.apply]
 }

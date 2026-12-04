@@ -6,7 +6,8 @@ gold partitions of D-1, which are complete once silver holds UTC day D-1 (about 
 
 - `gold_features_daily`: `panel.build_panel` for D alone (the code that builds the training snapshots), no targets.
 - `serving_forecast`: loads the `champion` version of every registered model (`firms_{bin,excess}_h{1..5}`) from MLflow,
-  writes calibrated probabilities to `serving.forecast`, and the newest forecast to `latest/forecast.parquet`.
+  writes calibrated probabilities to `serving.forecast`, and the newest forecast to `latest/forecast.parquet` and, for
+  the web map, `latest/forecast.json`.
 
 Both are issued once: `serving_automation` (stopped by default; start it once champions are registered) builds the
 newest partition when its inputs are there and never rebuilds it, so the table records what was forecast at the time.
@@ -29,10 +30,12 @@ from firms_ua.datacatalog.serving import Forecast
 from firms_ua.gold import coverage, norm, panel, snapshot
 from firms_ua.orchestration.gold_assets import Stores, current_grid, gold_cell_day, gold_norm, gold_satellite_day_coverage
 from firms_ua.orchestration.resources import FirmsPipeline
+from firms_ua.serving.map_export import map_payload, to_json
 from firms_ua.storage.base import Storage
 
 _GROUP: Final = "serving"
 LATEST_KEY: Final = "latest/forecast.parquet"
+LATEST_MAP_KEY: Final = "latest/forecast.json"  # read by the web map (web/map/)
 FIRST_FORECAST: Final = date(2026, 6, 1)  # the hold-out start: earlier days were used to choose the models
 
 serving_partitions: Final = dg.DailyPartitionsDefinition(start_date=FIRST_FORECAST.isoformat(), timezone="UTC", end_offset=1)
@@ -145,15 +148,18 @@ def _forecast_days(store: Storage) -> set[date]:
 
 def publish_latest(store: Storage, rows: pl.DataFrame, day: date) -> bool:
     """
-    Replace `latest/forecast.parquet` with `rows` unless a newer forecast exists (a backfill never moves it back).
+    Replace `latest/forecast.parquet` and `latest/forecast.json` with `rows` unless a newer forecast exists.
+
+    The JSON is the web map's copy (`serving/map_export.py`). A backfill never moves either back.
     """
     if any(d > day for d in _forecast_days(store)):
         return False
     buffer = io.BytesIO()
     rows.write_parquet(buffer, compression="zstd")
-    if store.exists(LATEST_KEY):
-        store.delete(LATEST_KEY)
-    store.put_new(LATEST_KEY, buffer.getvalue())
+    for key, data in ((LATEST_KEY, buffer.getvalue()), (LATEST_MAP_KEY, to_json(map_payload(rows)))):
+        if store.exists(key):
+            store.delete(key)
+        store.put_new(key, data)
     return True
 
 
