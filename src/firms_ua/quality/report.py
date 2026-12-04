@@ -5,6 +5,7 @@ Service-level objectives over `serving.pipeline_quality`, and the Markdown repor
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
+from types import MappingProxyType
 from typing import Final
 
 import polars as pl
@@ -20,6 +21,28 @@ class Objective:
     target: float
     measure: Callable[[pl.DataFrame], tuple[float | None, int]]  # (achieved share, number of observations)
     explain: str
+
+
+# Timeliness is measured for every day, but a day only says something about daily operation once that stage ran live:
+# earlier days were built by one-off backfills (gold for 2017 was built in 2026), so their delays measure the backfill.
+OPERATIONAL_SINCE: Final = MappingProxyType(
+    {
+        "nrt_latency_median_h": date(2026, 11, 12),  # first scheduled daily ingestion
+        "nrt_latency_p95_h": date(2026, 11, 12),
+        "gold_ready_h": date(2026, 12, 2),  # gold_automation started
+        "forecast_ready_h": date(2026, 12, 2),  # forecast of the next day, from 2026-12-03
+        "forecast_by_deadline": date(2026, 12, 2),
+    }
+)
+NRT_LATENCY_LIMIT_H: Final = 32.0  # one fetch a day at 06:00 UTC: a 00:30 UTC overpass waits about 29.5 h
+
+
+def operational(rows: pl.DataFrame) -> pl.DataFrame:
+    """
+    Drop timeliness values of days before their stage ran live (see `OPERATIONAL_SINCE`).
+    """
+    since = pl.col("metric").replace_strict(dict(OPERATIONAL_SINCE), default=None, return_dtype=pl.Date)
+    return rows.filter(since.is_null() | (pl.col("day") >= since))
 
 
 def _values(rows: pl.DataFrame, metric: str) -> pl.Series:
@@ -56,10 +79,10 @@ OBJECTIVES: Final = (
         explain="scheduled satellite-days with data (coverage ok or quiet)",
     ),
     Objective(
-        name="NRT fetched within 24 h",
+        name=f"NRT fetched within {NRT_LATENCY_LIMIT_H:.0f} h",
         target=0.95,
-        measure=_share_at_most("nrt_latency_p95_h", 24.0),
-        explain="satellite-days whose 95th-percentile acquisition-to-fetch time is at most 24 h",
+        measure=_share_at_most("nrt_latency_p95_h", NRT_LATENCY_LIMIT_H),
+        explain=f"satellite-days whose 95th-percentile acquisition-to-fetch time is at most {NRT_LATENCY_LIMIT_H:.0f} h (daily fetch)",
     ),
     Objective(
         name="Gold ready within 12 h",
@@ -82,8 +105,9 @@ def objectives_table(rows: pl.DataFrame) -> pl.DataFrame:
     Return one row per objective: achieved share, target, observations and whether it is met.
     """
     out = []
+    live = operational(rows)
     for objective in OBJECTIVES:
-        achieved, n = objective.measure(rows)
+        achieved, n = objective.measure(live)
         out.append(
             {
                 "objective": objective.name,
@@ -122,7 +146,7 @@ def monthly_timeliness(rows: pl.DataFrame) -> pl.DataFrame:
     Return monthly medians and 95th percentiles of the readiness and latency metrics (all satellites pooled).
     """
     metrics = ["nrt_latency_p95_h", "gold_ready_h", "forecast_ready_h"]
-    timed = rows.filter(pl.col("metric").is_in(metrics), pl.col("value").is_not_null())
+    timed = operational(rows).filter(pl.col("metric").is_in(metrics), pl.col("value").is_not_null())
     return (
         timed.with_columns(pl.col("day").dt.truncate("1mo").alias("month"))
         .group_by("month", "metric")
@@ -160,7 +184,7 @@ def render(rows: pl.DataFrame, first: date, last: date) -> str:
                 _markdown(objectives_table(recent)),
                 "## Completeness by year and satellite",
                 _markdown(yearly_completeness(recent)),
-                "## Timeliness by month (hours)",
+                "## Timeliness by month (hours, live operation only)",
                 "`nrt_latency_p95_h`: per satellite-day, acquisition to our first fetch; `gold_ready_h`: end of the Kyiv day to "
                 "gold; `forecast_ready_h`: 00:00 UTC to the issued forecast.",
                 _markdown(monthly_timeliness(recent)),
